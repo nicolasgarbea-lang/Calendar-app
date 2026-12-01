@@ -32,9 +32,37 @@ A fast, local-first desktop calendar for Windows, inspired by Outlook. It runs a
 
 ## Install (Windows)
 
-1. Go to the [Releases page](https://github.com/nicolasgarbea-lang/Calendar-app/releases).
-2. Download `Calendar-App-Setup-x.y.z.exe` (the installer) or `Calendar-App-x.y.z-portable.exe` (no install needed).
-3. Run it. The app isn't code-signed yet, so Windows SmartScreen may warn you. Click **More info → Run anyway**.
+1. Go to the [latest release](https://github.com/nicolasgarbea-lang/Calendar-app/releases/latest). You don't need to sign in.
+2. Download **`Calendar-App-Setup-x.y.z.exe`** (the installer) and run it. There's also a portable `.exe` that runs without installing, but it doesn't update itself.
+3. The app isn't code-signed yet, so Windows SmartScreen may warn you. Click **More info → Run anyway**.
+
+Or install from PowerShell (no sign-in needed). First, find the latest installer:
+
+```bash
+$url = ((Invoke-RestMethod https://api.github.com/repos/nicolasgarbea-lang/Calendar-app/releases/latest).assets | Where-Object name -like 'Calendar-App-Setup-*.exe').browser_download_url
+```
+
+Then download it:
+
+```bash
+Invoke-WebRequest $url -OutFile "$env:TEMP\CalendarAppSetup.exe"
+```
+
+Then install it silently:
+
+```bash
+Start-Process "$env:TEMP\CalendarAppSetup.exe" -ArgumentList '/S' -Wait
+```
+
+If you don't see a desktop shortcut afterwards, copy the Start menu one:
+
+```bash
+Copy-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Calendar App.lnk" ([Environment]::GetFolderPath('Desktop'))
+```
+
+### Updates
+
+The installed app updates itself. It checks for a new version shortly after starting and every few hours, and downloads it in the background. A **Restart to update** button then appears in the title bar. If you don't click it, the update installs the next time you quit the app. You can also check manually in **Settings → About**. Your data is kept across updates.
 
 ## Importing your Outlook calendar
 
@@ -124,17 +152,19 @@ npm run icons
 
 ### Releasing
 
-GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs the tests and builds the Windows installers on every push. To publish a release, bump `version` in `package.json` and push a tag:
+GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs the tests and builds the Windows installer on every push; the installer is attached to each run as an artifact.
+
+To publish a new version, which installed apps then pick up automatically, bump `version` in `package.json`, commit, then tag that version and push the tag. For example, for version 0.5.0:
 
 ```bash
-git tag v0.1.0
+git tag v0.5.0
 ```
 
 ```bash
-git push origin v0.1.0
+git push origin v0.5.0
 ```
 
-The installers are then attached to a new release on the Releases page.
+The workflow checks that the tag matches `package.json`. It then builds the installer and publishes a GitHub Release containing it and `latest.yml`, which is the file the app's updater reads.
 
 ### Project structure
 
@@ -143,6 +173,7 @@ src/
   main/                 Electron main process (window, storage, file dialogs)
     main.js             Window, system tray, storage, file dialogs
     reminders.js        Background reminder service (native notifications)
+    updater.js          Automatic updates from GitHub Releases
     preload.cjs         The small, safe API the UI can call
     ics-import.js       .ics parsing (uses ical.js)
   renderer/             The UI: plain HTML/CSS/JS modules, no build step
@@ -168,7 +199,6 @@ npx http-server src/renderer
 - [ ] Agenda / list view
 - [ ] Snooze buttons on reminder notifications
 - [ ] Stand-alone to-dos that aren't attached to an event
-- [ ] Auto-update
 - [ ] Code signing
 
 ## License

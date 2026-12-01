@@ -2909,3 +2909,22 @@ body.has-bg .todo-summary {
   text-align: left;
   font-weight: 400;
 }
+
+/* Update available */
+.titlebar-right {
+  align-items: center;
+  gap: 8px;
+}
+.update-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 13px;
+}
+.update-row {
+  flex-wrap: wrap;
+  margin: 6px 0 4px;
+}
+.about-version {
+  font-weight: 600;
+}

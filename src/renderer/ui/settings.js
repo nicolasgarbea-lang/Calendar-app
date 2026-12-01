@@ -118,6 +118,34 @@ export function openSettings({ appInfo }) {
     'Send a test notification',
   );
 
+  // ----- Updates -----
+  const updateText = h('span', { class: 'field-hint' });
+  const checkBtn = h('button', { type: 'button', class: 'btn' }, 'Check for updates');
+  const restartBtn = h('button', { type: 'button', class: 'btn primary', hidden: true, onclick: async () => { await store.flush(); api.installUpdate(); } }, 'Restart and update');
+  const showUpdate = (u) => {
+    if (!u) return;
+    const text = {
+      unsupported: 'Automatic updates work in the installed app (not with npm start).',
+      idle: 'Updates are checked automatically.',
+      checking: 'Checking for updates…',
+      'up-to-date': "You're up to date.",
+      downloading: `Downloading version ${u.version || ''}… ${u.percent || 0}%`,
+      ready: `Version ${u.version} is ready to install.`,
+      error: `Couldn't check for updates${u.error ? `: ${u.error}` : ''}.`,
+    }[u.status] || '';
+    updateText.textContent = text;
+    checkBtn.hidden = u.status === 'unsupported' || u.status === 'ready';
+    checkBtn.disabled = u.status === 'checking' || u.status === 'downloading';
+    restartBtn.hidden = u.status !== 'ready';
+  };
+  checkBtn.addEventListener('click', async () => showUpdate(await api.checkForUpdates()));
+  const updateRow = api ? h('div', { class: 'settings-row update-row' }, checkBtn, restartBtn, updateText) : null;
+  let stopUpdateListener = null;
+  if (api) {
+    api.updateStatus().then(showUpdate);
+    stopUpdateListener = api.onUpdate(showUpdate);
+  }
+
   // ----- Labels -----
   let draftLabels = store.labels.map((l) => ({ ...l }));
   const labelError = h('div', { class: 'field-error', hidden: true });
@@ -338,7 +366,8 @@ export function openSettings({ appInfo }) {
     h(
       'div',
       { class: 'about' },
-      h('div', null, `Calendar App ${appInfo?.version ? `v${appInfo.version}` : ''}`),
+      h('div', { class: 'about-version' }, `Calendar App ${appInfo?.version ? `v${appInfo.version}` : ''}`),
+      updateRow,
       appInfo?.dataPath ? h('div', { class: 'field-hint' }, 'Your data is stored on this computer at:') : h('div', { class: 'field-hint' }, 'Running in a browser: data is stored in this browser.'),
       appInfo?.dataPath ? h('code', { class: 'path' }, appInfo.dataPath) : null,
     ),
@@ -377,6 +406,7 @@ export function openSettings({ appInfo }) {
     // Undo the live preview of the sliders if the dialog is cancelled.
     onClose: () => {
       if (!saved) applyBackground(store.settings);
+      stopUpdateListener?.();
     },
   });
 }

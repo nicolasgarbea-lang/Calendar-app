@@ -20,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseIcs } from './ics-import.js';
 import { startReminderService } from './reminders.js';
+import { startUpdater } from './updater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
@@ -63,6 +64,7 @@ if (IS_WINDOWS) app.setAppUserModelId(app.isPackaged ? 'com.calendarapp.desktop'
 let mainWindow = null;
 let tray = null;
 let reminders = null;
+let updater = null;
 let isQuitting = false;
 let backgroundHintShown = false;
 
@@ -311,6 +313,13 @@ ipcMain.handle('background:clear', () => clearBackgrounds());
 
 ipcMain.handle('notify:show', (_e, { title, body }) => reminders?.notify(String(title || ''), String(body || '')) ?? false);
 
+ipcMain.handle('update:status', () => (updater ? { ...updater.state } : { status: 'idle' }));
+ipcMain.handle('update:check', () => updater?.check(true));
+ipcMain.handle('update:install', () => {
+  isQuitting = true;
+  updater?.install();
+});
+
 ipcMain.handle('notify:test', () => {
   if (!reminders) return false;
   return reminders.test();
@@ -368,6 +377,11 @@ app.whenReady().then(async () => {
     },
     onFired: (info) => mainWindow?.webContents.send('ui:reminder', info),
   });
+  updater = startUpdater({
+    onState: (state) => mainWindow?.webContents.send('ui:update', state),
+    notify: (title, body) => reminders.notify(title, body),
+  });
+
   // Catch up right away after the computer wakes from sleep.
   powerMonitor.on('resume', () => reminders.check());
   powerMonitor.on('unlock-screen', () => reminders.check());

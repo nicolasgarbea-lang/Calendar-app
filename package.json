@@ -1,7 +1,7 @@
 {
   "name": "calendar-app",
   "productName": "Calendar App",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A local-first desktop calendar for Windows, inspired by Outlook.",
   "author": "Calendar App contributors",
   "license": "MIT",
@@ -20,6 +20,7 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ical.js": "^2.2.1"
   },
   "devDependencies": {
@@ -74,6 +75,14 @@
       ],
       "icon": "build/icon.png",
       "category": "Office"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nicolasgarbea-lang",
+        "repo": "Calendar-app",
+        "releaseType": "release"
+      }
+    ]
   }
 }

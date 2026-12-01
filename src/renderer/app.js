@@ -723,6 +723,29 @@ function onKeyDown(e) {
   }
 }
 
+// ---------- Updates ----------
+
+let lastUpdateStatus = null;
+
+function showUpdateState(u) {
+  if (!u) return;
+  const btn = $('#update-btn');
+  btn.hidden = u.status !== 'ready';
+  if (u.status === 'ready') {
+    btn.textContent = 'Restart to update';
+    btn.title = `Version ${u.version} has been downloaded. Restart the app to install it.`;
+    if (lastUpdateStatus !== 'ready') {
+      toast(`Version ${u.version} is ready to install`, { action: { label: 'Restart now', onClick: installUpdate }, duration: 15000 });
+    }
+  }
+  lastUpdateStatus = u.status;
+}
+
+async function installUpdate() {
+  await store.flush(); // make sure everything is saved first
+  api.installUpdate();
+}
+
 // ---------- Startup ----------
 
 function wireChrome() {
@@ -784,6 +807,9 @@ function wireChrome() {
     });
     api.onOpenOccurrence((info) => openOccurrence(info.occurrenceId, new Date(info.start)));
     api.onNewEvent(() => newEvent());
+    api.onUpdate(showUpdateState);
+    api.updateStatus().then(showUpdateState);
+    $('#update-btn').addEventListener('click', installUpdate);
   }
 }
 

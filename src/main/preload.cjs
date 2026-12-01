@@ -18,7 +18,11 @@ contextBridge.exposeInMainWorld('calendarApi', {
   clearBackground: () => ipcRenderer.invoke('background:clear'),
   testNotification: () => ipcRenderer.invoke('notify:test'),
   notify: (title, body) => ipcRenderer.invoke('notify:show', { title, body }),
+  updateStatus: () => ipcRenderer.invoke('update:status'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
   // Events sent from the background process
+  onUpdate: on('ui:update'),
   onReminder: on('ui:reminder'),
   onOpenOccurrence: on('ui:open-occurrence'),
   onNewEvent: on('ui:new-event'),
