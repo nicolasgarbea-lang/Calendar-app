@@ -6,6 +6,7 @@ import { todoProgress } from '../lib/todos.js';
 import { attachDayInteractions } from './daydrag.js';
 import { clear, h } from './dom.js';
 import { icons } from './icons.js';
+import { displayTitle } from './labels-ui.js';
 
 const LANE_HEIGHT = 22;
 const CELL_HEADER = 28;
@@ -109,7 +110,7 @@ export function renderMonth(root, p) {
               .filter(Boolean)
               .join(' '),
             dataset: { occ: occ.id },
-            title: `${occ.allDay ? '' : `${format.time(occ.start)} `}${occ.event.title || '(No title)'}`,
+            title: `${occ.allDay ? '' : `${format.time(occ.start)} `}${displayTitle(occ.event)}`,
             style: {
               '--ev': colorOf(occ),
               left: `calc(${(it.startIdx / 7) * 100}% + 3px)`,
@@ -120,7 +121,7 @@ export function renderMonth(root, p) {
           multiDay ? null : h('span', { class: 'dot' }),
           !occ.allDay && !startsBefore ? h('span', { class: 'bar-time' }, format.time(occ.start)) : null,
           occ.recurring ? h('span', { class: 'bar-icon', html: icons.repeat }) : null,
-          h('span', { class: 'bar-title' }, occ.event.title || '(No title)'),
+          h('span', { class: 'bar-title' }, displayTitle(occ.event)),
           (() => {
             const t = todoProgress(occ.event, occ.key);
             return t.total ? h('span', { class: 'bar-tasks', title: `${t.done} of ${t.total} to-dos done` }, `${t.done}/${t.total}`) : null;

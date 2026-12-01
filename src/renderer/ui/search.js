@@ -4,6 +4,7 @@ import { addDays, format, startOfDay } from '../lib/dates.js';
 import { expandEvent, eventStart } from '../lib/recurrence.js';
 import { store } from '../store.js';
 import { clear, h } from './dom.js';
+import { displayTitle, labelChips } from './labels-ui.js';
 
 const MAX_RESULTS = 25;
 
@@ -70,7 +71,7 @@ export function attachSearch(input, resultsEl, { onPick }) {
           h(
             'span',
             { class: 'sr-text' },
-            h('span', { class: 'sr-title' }, occ.event.title || '(No title)'),
+            h('span', { class: 'sr-title' }, displayTitle(occ.event), labelChips(occ.event)),
             h('span', { class: 'sr-meta' }, `${format.mediumDate(occ.start)}${occ.allDay ? '' : ` · ${format.time(occ.start)}`}${occ.event.location ? ` · ${occ.event.location}` : ''}`),
           ),
         ),

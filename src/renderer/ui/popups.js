@@ -11,6 +11,7 @@ import { icons } from './icons.js';
 import { SHOW_AS_OPTIONS } from './editor.js';
 import { reminderPicker } from './reminder-picker.js';
 import { todoChecklist, todoEditor } from './todolist.js';
+import { attachLabelAutocomplete, displayTitle, labelChips } from './labels-ui.js';
 
 /**
  * Flow: type a title → Enter → description → Tab → to-dos (Enter adds each one).
@@ -18,7 +19,7 @@ import { todoChecklist, todoEditor } from './todolist.js';
  * @param {object} o { rect, start, end, allDay, calendarId, reminder, onSave(fields), onMore(fields), onClose }
  */
 export function openQuickCreate({ rect, start, end, allDay, calendarId, reminder, onSave, onMore, onClose }) {
-  const title = h('input', { class: 'input title-input', type: 'text', placeholder: 'Add a title', 'aria-label': 'Title' });
+  const title = h('input', { class: 'input title-input', type: 'text', placeholder: 'Add a title (type @ for a label)', 'aria-label': 'Title' });
   const description = h('textarea', {
     class: 'input qc-description',
     rows: 2,
@@ -99,6 +100,7 @@ export function openQuickCreate({ rect, start, end, allDay, calendarId, reminder
   });
 
   const pop = openPopover(rect, content, { className: 'qc-popover', onClose });
+  attachLabelAutocomplete(title);
   // Focus right away so the first keystrokes after releasing the mouse aren't lost.
   title.focus();
   requestAnimationFrame(() => {
@@ -108,13 +110,15 @@ export function openQuickCreate({ rect, start, end, allDay, calendarId, reminder
 }
 
 /**
- * @param {object} o { rect, occurrence, onEdit(), onDelete(), onTodosChanged() }
+ * @param {object} o { rect, occurrence, onEdit(), onDelete(), onTodosChanged(), onStartFocus() }
  */
-export function openPeek({ rect, occurrence, onEdit, onDelete, onTodosChanged }) {
+export function openPeek({ rect, occurrence, onEdit, onDelete, onTodosChanged, onStartFocus }) {
   const ev = occurrence.event;
   const cal = store.calendar(ev.calendarId);
   const showAsLabel = SHOW_AS_OPTIONS.find((s) => s.value === (ev.showAs || 'busy'))?.label;
   const tasks = todosFor(ev, occurrence.key);
+  const now = new Date();
+  const happeningNow = !occurrence.allDay && occurrence.start <= now && now < occurrence.end;
 
   const actions = h(
     'div',
@@ -131,8 +135,18 @@ export function openPeek({ rect, occurrence, onEdit, onDelete, onTodosChanged })
     { class: 'peek', style: { '--ev': cal?.color || '#0f6cbd' } },
     h('div', { class: 'peek-bar' }),
     actions,
-    h('h3', { class: 'peek-title' }, ev.title || '(No title)'),
+    h('h3', { class: 'peek-title' }, displayTitle(ev)),
     h('div', { class: 'peek-time' }, formatRange(occurrence.start, occurrence.end, occurrence.allDay)),
+    labelChips(ev, { className: 'peek-labels' }),
+    happeningNow && onStartFocus
+      ? h(
+          'button',
+          { class: 'btn primary peek-focus', onclick: () => { pop.close(); onStartFocus(); } },
+          h('span', { html: icons.play }),
+          'Start focus session',
+          h('span', { class: 'peek-live' }, 'Happening now'),
+        )
+      : null,
     row(icons.repeat, ev.recurrence ? describeRecurrence(ev.recurrence, eventStart(ev)) : ''),
     row(icons.location, ev.location),
     row(icons.bell, ev.reminder != null ? reminderLabel(ev.reminder) : ''),

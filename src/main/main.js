@@ -140,6 +140,8 @@ function createWindow({ show = true } = {}) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Keep the focus timer accurate while the window is hidden in the tray.
+      backgroundThrottling: false,
     },
   });
 
@@ -306,6 +308,8 @@ async function clearBackgrounds() {
   }
 }
 ipcMain.handle('background:clear', () => clearBackgrounds());
+
+ipcMain.handle('notify:show', (_e, { title, body }) => reminders?.notify(String(title || ''), String(body || '')) ?? false);
 
 ipcMain.handle('notify:test', () => {
   if (!reminders) return false;

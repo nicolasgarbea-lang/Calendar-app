@@ -38,11 +38,16 @@ import { applyBackground, openSettings } from './ui/settings.js';
 import { renderCalendarList } from './ui/sidebar.js';
 import { HOUR_HEIGHT, renderTimeGrid } from './ui/timegrid.js';
 import { renderTodoPage, todoRange, todoRangeTitle } from './ui/todopage.js';
+import { displayTitle } from './ui/labels-ui.js';
+import { initFocus, isActive as focusActive, renderFocusPage, startForOccurrence, toggle as toggleFocus } from './ui/focus.js';
+import { prodRange, prodRangeTitle, renderProductivity } from './ui/productivity.js';
 
 const api = window.calendarApi;
 
 const VIEWS = ['day', 'workweek', 'week', 'month'];
 const TODO_RANGES = ['day', 'week', 'month'];
+const PROD_RANGES = ['week', 'month', 'year'];
+const PAGES = ['calendar', 'todo', 'focus', 'productivity'];
 
 const state = {
   date: startOfDay(new Date()),
@@ -55,7 +60,7 @@ let peek = null; // { occ, pop, dirty }
 let minical = null;
 let lastCalendarId = null;
 
-const page = () => (store.settings.page === 'todo' ? 'todo' : 'calendar');
+const page = () => (PAGES.includes(store.settings.page) ? store.settings.page : 'calendar');
 
 // ---------- Ranges ----------
 
@@ -73,6 +78,8 @@ function visibleDays() {
 function visibleRange() {
   const s = store.settings;
   if (page() === 'todo') return todoRange(state.date, s.todoRange, s.weekStartsOn);
+  if (page() === 'productivity') return prodRange(state.date, s.productivityRange, s.weekStartsOn);
+  if (page() === 'focus') return { start: startOfDay(new Date()), end: addDays(startOfDay(new Date()), 1) };
   if (s.view === 'month') {
     const { start, end } = monthGridRange(state.date, s.weekStartsOn);
     return { start, end };
@@ -84,6 +91,8 @@ function visibleRange() {
 function rangeTitle() {
   const s = store.settings;
   if (page() === 'todo') return todoRangeTitle(state.date, s.todoRange, s.weekStartsOn);
+  if (page() === 'productivity') return prodRangeTitle(state.date, s.productivityRange, s.weekStartsOn);
+  if (page() === 'focus') return 'Focus';
   if (s.view === 'month') return format.monthYear(state.date);
   if (s.view === 'day') return format.fullDate(state.date);
   const days = visibleDays();
@@ -93,8 +102,10 @@ function rangeTitle() {
 
 function navigate(direction) {
   const s = store.settings;
-  const unit = page() === 'todo' ? s.todoRange : s.view;
+  const unit = page() === 'todo' ? s.todoRange : page() === 'productivity' ? s.productivityRange : s.view;
+  if (page() === 'focus') return;
   if (direction === 0) state.date = startOfDay(new Date());
+  else if (unit === 'year') state.date = new Date(state.date.getFullYear() + direction, 0, 1);
   else if (unit === 'month') state.date = addMonths(startOfMonth(state.date), direction);
   else if (unit === 'day') state.date = addDays(state.date, direction);
   else state.date = addDays(state.date, 7 * direction);
@@ -123,6 +134,29 @@ function setPage(name) {
   if (name !== page()) store.updateSettings({ page: name });
 }
 
+function setProdRange(range) {
+  if (!PROD_RANGES.includes(range)) return;
+  store.updateSettings({ productivityRange: range });
+}
+
+/** "Start focus session" on an event happening now. */
+async function startFocusFor(occ) {
+  const t = store.data.timer;
+  if (focusActive() && t.target?.occurrenceId !== occ.id) {
+    const ok = await confirmDialog({
+      title: 'Start a new focus session?',
+      message: 'This ends the session that is running now (its focused time is kept).',
+      buttons: [
+        { label: 'Cancel', value: false },
+        { label: 'Start new session', value: true, variant: 'primary' },
+      ],
+    });
+    if (!ok) return;
+  }
+  if (!(focusActive() && t.target?.occurrenceId === occ.id)) startForOccurrence(occ);
+  setPage('focus');
+}
+
 // ---------- Rendering ----------
 
 function visibleCalendarIds() {
@@ -138,8 +172,7 @@ function render() {
   const range = visibleRange();
   const opts = { weekStartsOn: s.weekStartsOn };
 
-  document.body.classList.toggle('page-todo', current === 'todo');
-  document.body.classList.toggle('page-calendar', current === 'calendar');
+  for (const name of PAGES) document.body.classList.toggle(`page-${name}`, current === name);
   document.body.classList.toggle('sidebar-collapsed', !s.sidebarOpen);
   applyTheme();
   applyBackground(s);
@@ -163,6 +196,11 @@ function render() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', String(active));
   }
+  for (const btn of document.querySelectorAll('#prod-switcher button')) {
+    const active = btn.dataset.range === s.productivityRange;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
   const hideDoneBtn = $('#hide-done-btn');
   hideDoneBtn.setAttribute('aria-pressed', String(!!s.hideDoneTodos));
   hideDoneBtn.lastChild.textContent = s.hideDoneTodos ? 'Show completed' : 'Hide completed';
@@ -177,7 +215,7 @@ function render() {
       return keys;
     }),
   );
-  const highlightRange = current === 'calendar' && s.view === 'month' ? null : range;
+  const highlightRange = (current === 'calendar' && s.view === 'month') || current === 'focus' || s.productivityRange === 'year' && current === 'productivity' ? null : range;
   minical.render({
     selected: state.date,
     rangeStart: highlightRange ? highlightRange.start : range.start,
@@ -188,7 +226,21 @@ function render() {
   renderCalendarList($('#calendar-list'), { onExport: exportCalendar });
 
   const root = $('#view');
-  root.dataset.view = current === 'todo' ? 'todo' : s.view;
+  root.dataset.view = current === 'calendar' ? s.view : current;
+
+  if (current === 'focus') {
+    viewHandle = null;
+    renderFocusPage(root, {
+      onOpenOccurrence: (occ) => openOccurrence(occ.id, occ.start),
+      onOpenProductivity: () => setPage('productivity'),
+    });
+    return;
+  }
+  if (current === 'productivity') {
+    viewHandle = null;
+    renderProductivity(root, { date: state.date, range: s.productivityRange, settings: s, onStartFocus: () => setPage('focus') });
+    return;
+  }
 
   if (current === 'todo') {
     viewHandle = null;
@@ -305,7 +357,7 @@ function createFromDraft(d) {
   lastCalendarId = d.calendarId;
   const ev = store.addEvent(eventFieldsFromDraft(d));
   const tasks = (ev.todos || []).length;
-  toast(`Created "${ev.title || '(No title)'}"${tasks ? ` with ${tasks} to-do${tasks === 1 ? '' : 's'}` : ''}`, {
+  toast(`Created "${displayTitle(ev)}"${tasks ? ` with ${tasks} to-do${tasks === 1 ? '' : 's'}` : ''}`, {
     action: { label: 'Undo', onClick: () => store.undo() },
     duration: 3500,
   });
@@ -367,6 +419,7 @@ function showPeek(occ, rect) {
     occurrence: occ,
     onEdit: () => editOccurrence(occ),
     onDelete: () => deleteOccurrence(occ),
+    onStartFocus: () => startFocusFor(occ),
     onTodosChanged: () => {
       entry.dirty = true;
     },
@@ -443,7 +496,7 @@ async function deleteOccurrence(occ) {
   closePopover();
   const ev = store.event(occ.event.id);
   if (!ev) return;
-  const name = ev.title || '(No title)';
+  const name = displayTitle(ev);
   const undo = { label: 'Undo', onClick: () => store.undo() };
 
   if (!occ.recurring) {
@@ -559,7 +612,7 @@ function checkRemindersInBrowser() {
   const due = dueReminders(store.events, { since: lastReminderCheck, now, weekStartsOn: store.settings.weekStartsOn });
   lastReminderCheck = now;
   for (const { occ } of due) {
-    const title = occ.event.title || '(No title)';
+    const title = displayTitle(occ.event);
     const body = `${startsIn(occ.start, now)} · ${occ.allDay ? 'All day' : `${format.time(occ.start)} – ${format.time(occ.end)}`}`;
     toast(`🔔 ${title} · ${body}`, { duration: 15000 });
     if ('Notification' in window && Notification.permission === 'granted') {
@@ -615,10 +668,11 @@ function onKeyDown(e) {
     $('#search').focus();
     return;
   }
-  // Like Outlook: Ctrl+2 calendar, Ctrl+4 tasks.
-  if (ctrl && !e.altKey && (e.key === '2' || e.key === '4')) {
+  // Like Outlook: Ctrl+2 calendar, Ctrl+4 tasks; plus Ctrl+5 focus, Ctrl+6 productivity.
+  const pageKeys = { 2: 'calendar', 4: 'todo', 5: 'focus', 6: 'productivity' };
+  if (ctrl && !e.altKey && pageKeys[e.key]) {
     e.preventDefault();
-    setPage(e.key === '2' ? 'calendar' : 'todo');
+    setPage(pageKeys[e.key]);
     return;
   }
   if (ctrl && e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
@@ -642,6 +696,18 @@ function onKeyDown(e) {
     navigate(-1);
   } else if (e.key === 'ArrowRight' || key === 'j') {
     navigate(1);
+  } else if (page() === 'focus') {
+    // Space pauses/resumes, unless a button or checkbox has focus (Space acts on it then).
+    const a = document.activeElement;
+    const onControl = a && a !== document.body && a.matches('button, input, select, textarea, a, summary, [tabindex]');
+    if (e.key === ' ' && !onControl) {
+      e.preventDefault();
+      toggleFocus();
+    }
+  } else if (page() === 'productivity') {
+    if (key === 'w') setProdRange('week');
+    else if (key === 'm') setProdRange('month');
+    else if (key === 'y') setProdRange('year');
   } else if (page() === 'todo') {
     if (key === 'd') setTodoRange('day');
     else if (key === 'w') setTodoRange('week');
@@ -676,6 +742,11 @@ function wireChrome() {
   icon('#settings-btn', 'settings').addEventListener('click', () => openSettings({ appInfo }));
   icon('#rail-calendar', 'calendar').addEventListener('click', () => setPage('calendar'));
   icon('#rail-todo', 'todo').addEventListener('click', () => setPage('todo'));
+  icon('#rail-focus', 'timer').addEventListener('click', () => setPage('focus'));
+  icon('#rail-productivity', 'chart').addEventListener('click', () => setPage('productivity'));
+  for (const btn of document.querySelectorAll('#prod-switcher button')) {
+    btn.addEventListener('click', () => setProdRange(btn.dataset.range));
+  }
   icon('#hide-done-btn', 'check').addEventListener('click', () => store.updateSettings({ hideDoneTodos: !store.settings.hideDoneTodos }));
   $('#search-icon').innerHTML = icons.search;
   icon('#add-calendar', 'add').addEventListener('click', async () => {
@@ -723,6 +794,7 @@ async function main() {
   if (appInfo?.platform) document.body.dataset.platform = appInfo.platform;
   wireChrome();
   store.subscribe(render);
+  initFocus({ onChange: () => page() === 'focus' && !hasOpenModal() && render() });
   render();
   setInterval(tick, 20 * 1000);
   if (!api) checkRemindersInBrowser();

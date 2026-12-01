@@ -14,6 +14,7 @@ import { todoProgress } from '../lib/todos.js';
 import { attachDayInteractions } from './daydrag.js';
 import { clear, h } from './dom.js';
 import { icons } from './icons.js';
+import { displayTitle, labelChips } from './labels-ui.js';
 
 export const HOUR_HEIGHT = 48;
 const SELECT_STEP = 30; // minutes, for creating events
@@ -115,7 +116,7 @@ export function renderTimeGrid(root, p) {
           title: occ.event.title,
         },
         occ.recurring ? h('span', { class: 'bar-icon', html: icons.repeat }) : null,
-        h('span', { class: 'bar-title' }, occ.event.title || '(No title)'),
+        h('span', { class: 'bar-title' }, displayTitle(occ.event)),
       ),
     );
   }
@@ -195,7 +196,7 @@ export function renderTimeGrid(root, p) {
           dataset: { occ: occ.id },
           role: 'button',
           tabindex: '0',
-          'aria-label': `${occ.event.title || '(No title)'}, ${timeText}`,
+          'aria-label': `${displayTitle(occ.event)}, ${timeText}`,
           style: {
             '--ev': colorOf(occ),
             top: `${s.top * pxPerMinute + 1}px`,
@@ -208,7 +209,8 @@ export function renderTimeGrid(root, p) {
           'div',
           { class: 'ev-title' },
           occ.recurring ? h('span', { class: 'ev-icon', html: icons.repeat }) : null,
-          occ.event.title || '(No title)',
+          displayTitle(occ.event),
+          compact ? null : labelChips(occ.event, { className: 'ev-labels' }),
           compact && occ.event.location ? h('span', { class: 'ev-loc-inline' }, `, ${occ.event.location}`) : null,
         ),
         compact ? null : h('div', { class: 'ev-time' }, timeText, taskBadge),

@@ -3,7 +3,10 @@
 import { format } from '../lib/dates.js';
 import { store } from '../store.js';
 import { h } from './dom.js';
-import { openModal, toast } from './dialog.js';
+import { confirmDialog, openModal, toast } from './dialog.js';
+import { LABEL_COLORS, countLabel, isValidLabelName, nextLabelColor, normalizeLabelName } from '../lib/labels.js';
+import { labelColorStyle } from './labels-ui.js';
+import { uid } from '../store.js';
 import { icons } from './icons.js';
 import { reminderPicker } from './reminder-picker.js';
 
@@ -115,6 +118,135 @@ export function openSettings({ appInfo }) {
     'Send a test notification',
   );
 
+  // ----- Labels -----
+  let draftLabels = store.labels.map((l) => ({ ...l }));
+  const labelError = h('div', { class: 'field-error', hidden: true });
+  const labelsList = h('div', { class: 'labels-list' });
+  const usage = (label) => {
+    const original = store.labels.find((x) => x.id === label.id);
+    if (!original) return 0;
+    return store.events.filter((e) => countLabel(e.title, original.name)).length;
+  };
+  const renderLabels = () => {
+    labelsList.replaceChildren(
+      ...draftLabels.map((l) => {
+        const palette = h(
+          'div',
+          { class: 'label-palette', hidden: true },
+          LABEL_COLORS.map((c) =>
+            h('button', {
+              type: 'button',
+              class: `swatch${c.light === l.color ? ' selected' : ''}`,
+              style: { background: c.light },
+              title: c.name,
+              'aria-label': c.name,
+              onclick: () => {
+                l.color = c.light;
+                renderLabels();
+              },
+            }),
+          ),
+        );
+        const used = usage(l);
+        return h(
+          'div',
+          { class: 'label-row' },
+          h(
+            'div',
+            { class: 'label-row-main' },
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'label-swatch-btn',
+                style: labelColorStyle(l.color),
+                title: 'Change colour',
+                'aria-label': `Colour of @${l.name}`,
+                onclick: () => (palette.hidden = !palette.hidden),
+              },
+              h('span', { class: 'label-dot' }),
+            ),
+            h('span', { class: 'label-at' }, '@'),
+            h('input', {
+              class: 'input label-name',
+              type: 'text',
+              value: l.name,
+              'aria-label': 'Label name',
+              oninput: (e) => (l.name = e.target.value),
+            }),
+            h('span', { class: 'field-hint label-usage' }, used ? `${used} event${used === 1 ? '' : 's'}` : 'Not used yet'),
+            h('button', {
+              type: 'button',
+              class: 'icon-btn small',
+              title: 'Delete label',
+              'aria-label': `Delete @${l.name}`,
+              html: icons.delete,
+              onclick: () => {
+                draftLabels = draftLabels.filter((x) => x !== l);
+                renderLabels();
+              },
+            }),
+          ),
+          palette,
+        );
+      }),
+    );
+  };
+  const newLabelInput = h('input', { class: 'input label-name', type: 'text', placeholder: 'e.g. study, gym, side-project', 'aria-label': 'New label name' });
+  const addLabel = () => {
+    const name = normalizeLabelName(newLabelInput.value);
+    if (!name) return;
+    if (!isValidLabelName(name)) return showLabelError('Use letters, numbers, - or _ only.');
+    if (draftLabels.some((l) => normalizeLabelName(l.name).toLowerCase() === name.toLowerCase())) return showLabelError(`@${name} already exists.`);
+    draftLabels.push({ id: uid(), name, color: nextLabelColor(draftLabels) });
+    newLabelInput.value = '';
+    labelError.hidden = true;
+    renderLabels();
+  };
+  const showLabelError = (msg) => {
+    labelError.textContent = msg;
+    labelError.hidden = false;
+    return false;
+  };
+  newLabelInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addLabel();
+    }
+  });
+  renderLabels();
+
+  /** Validates labels and asks about deleted ones. Returns false to cancel saving. */
+  const commitLabels = async () => {
+    for (const l of draftLabels) l.name = normalizeLabelName(l.name);
+    const names = new Set();
+    for (const l of draftLabels) {
+      if (!l.name || !isValidLabelName(l.name)) return showLabelError(`"${l.name || '(empty)'}" isn't a valid label name. Use letters, numbers, - or _.`);
+      if (names.has(l.name.toLowerCase())) return showLabelError(`@${l.name} is listed twice.`);
+      names.add(l.name.toLowerCase());
+    }
+    const key = (list) => JSON.stringify(list.map((l) => [l.id, l.name, l.color]));
+    if (key(draftLabels) === key(store.labels)) return true;
+    const deleted = store.labels.filter((l) => !draftLabels.some((d) => d.id === l.id));
+    const affected = deleted.reduce((n, l) => n + store.events.filter((e) => countLabel(e.title, l.name)).length, 0);
+    let stripDeleted = false;
+    if (affected) {
+      const choice = await confirmDialog({
+        title: 'Remove deleted labels from event titles?',
+        message: `${deleted.map((l) => `@${l.name}`).join(', ')} appear${deleted.length === 1 ? 's' : ''} in ${affected} event title${affected === 1 ? '' : 's'}.`,
+        buttons: [
+          { label: 'Cancel', value: null },
+          { label: 'Keep the text', value: 'keep' },
+          { label: 'Remove from titles', value: 'strip', variant: 'primary' },
+        ],
+      });
+      if (!choice) return false;
+      stripDeleted = choice === 'strip';
+    }
+    store.saveLabels(draftLabels, { stripDeleted });
+    return true;
+  };
+
   // ----- Background image -----
   const preview = h('div', { class: 'bg-preview' });
   const opacity = h('input', { type: 'range', min: 25, max: 100, step: 1, value: s.panelOpacity ?? 80, 'aria-label': 'Panel opacity' });
@@ -177,6 +309,11 @@ export function openSettings({ appInfo }) {
     background.el,
     autoStart.el,
     h('div', { class: 'settings-row' }, testBtn),
+    h('h3', null, 'Labels'),
+    h('div', { class: 'field-hint settings-intro' }, 'Type @label in an event title (e.g. "Physics @lecture") to tag it. Focus time and to-dos are then counted per label on the Productivity page. Renaming a label also renames it in your events.'),
+    labelsList,
+    h('div', { class: 'label-row-main label-add' }, h('span', { class: 'label-at' }, '@'), newLabelInput, h('button', { type: 'button', class: 'btn', onclick: addLabel }, 'Add label')),
+    labelError,
     h('h3', null, 'Background'),
     h(
       'div',
@@ -210,7 +347,8 @@ export function openSettings({ appInfo }) {
 
   let m;
   let saved = false;
-  const save = () => {
+  const save = async () => {
+    if (!(await commitLabels())) return;
     const ws = Number(workStart.value);
     let we = Number(workEnd.value);
     if (we <= ws) we = Math.min(24, ws + 1);

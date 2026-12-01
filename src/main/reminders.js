@@ -3,6 +3,7 @@
 
 import { Notification } from 'electron';
 import { dueReminders, startsIn } from '../renderer/lib/reminders.js';
+import { parseLabels } from '../renderer/lib/labels.js';
 
 const CHECK_EVERY_MS = 15 * 1000;
 // On startup, also show reminders that came due in the last few minutes
@@ -59,7 +60,7 @@ export function startReminderService({ getData, iconPath, onClick, onFired }) {
       const info = {
         eventId: occ.event.id,
         occurrenceId: occ.id,
-        title: occ.event.title || '(No title)',
+        title: parseLabels(occ.event.title, data.labels).cleanTitle || occ.event.title || '(No title)',
         body: describe(occ, now),
         start: occ.start.toISOString(),
       };

@@ -6,6 +6,7 @@ import { occurrencesInRange } from '../lib/recurrence.js';
 import { todosFor } from '../lib/todos.js';
 import { clear, h } from './dom.js';
 import { icons } from './icons.js';
+import { displayTitle, labelChips } from './labels-ui.js';
 
 let savedScroll = 0;
 let pendingFocus = null; // occurrence id whose "add" box should get focus after re-render
@@ -140,7 +141,7 @@ function eventCard({ occ, tasks }, { calendars, hideDone, handlers }) {
     class: 'todo-add-input',
     type: 'text',
     placeholder: occ.recurring ? 'Add a to-do (to every occurrence)' : 'Add a to-do',
-    'aria-label': `Add a to-do to ${occ.event.title || 'event'}`,
+    'aria-label': `Add a to-do to ${displayTitle(occ.event)}`,
     dataset: { occ: occ.id },
     onkeydown: (e) => {
       if (e.key !== 'Enter') return;
@@ -163,8 +164,9 @@ function eventCard({ occ, tasks }, { calendars, hideDone, handlers }) {
         'button',
         { class: 'todo-card-title', title: 'Open in calendar', onclick: () => handlers.onOpen(occ) },
         occ.recurring ? h('span', { class: 'ev-icon', html: icons.repeat }) : null,
-        occ.event.title || '(No title)',
+        displayTitle(occ.event),
       ),
+      labelChips(occ.event),
       h('span', { class: `todo-card-progress${doneCount === tasks.length ? ' all-done' : ''}` }, `${doneCount}/${tasks.length}`),
     ),
     h(

@@ -33,6 +33,8 @@
       <nav class="rail" aria-label="Pages">
         <button id="rail-calendar" class="rail-btn" data-page="calendar" title="Calendar (Ctrl+2)"><span>Calendar</span></button>
         <button id="rail-todo" class="rail-btn" data-page="todo" title="To Do (Ctrl+4)"><span>To Do</span></button>
+        <button id="rail-focus" class="rail-btn" data-page="focus" title="Focus timer (Ctrl+5)"><span>Focus</span><span class="rail-timer" hidden></span></button>
+        <button id="rail-productivity" class="rail-btn" data-page="productivity" title="Productivity (Ctrl+6)"><span>Productivity</span></button>
       </nav>
       <aside id="sidebar" aria-label="Navigation pane">
         <button id="new-event" class="btn primary new-event-btn" title="New event (N)">New event</button>
@@ -48,9 +50,9 @@
 
       <main class="main">
         <div class="commandbar" role="toolbar" aria-label="Calendar navigation">
-          <button id="today-btn" class="btn" title="Go to today (T)">Today</button>
-          <button id="prev-btn" class="icon-btn" title="Previous (←)" aria-label="Previous"></button>
-          <button id="next-btn" class="icon-btn" title="Next (→)" aria-label="Next"></button>
+          <button id="today-btn" class="btn nav-only" title="Go to today (T)">Today</button>
+          <button id="prev-btn" class="icon-btn nav-only" title="Previous (←)" aria-label="Previous"></button>
+          <button id="next-btn" class="icon-btn nav-only" title="Next (→)" aria-label="Next"></button>
           <h1 id="range-title" class="range-title" aria-live="polite"></h1>
           <div class="spacer"></div>
           <div id="view-switcher" class="segmented calendar-only" role="group" aria-label="Calendar view">
@@ -64,6 +66,11 @@
             <button data-range="day" title="Day (D)">Day</button>
             <button data-range="week" title="Week (W)">Week</button>
             <button data-range="month" title="Month (M)">Month</button>
+          </div>
+          <div id="prod-switcher" class="segmented productivity-only" role="group" aria-label="Productivity timeframe">
+            <button data-range="week" title="Week (W)">Week</button>
+            <button data-range="month" title="Month (M)">Month</button>
+            <button data-range="year" title="Year (Y)">Year</button>
           </div>
           <div class="divider calendar-only"></div>
           <button id="import-btn" class="btn subtle calendar-only" title="Import an .ics file (from Outlook, Google, Apple...)">Import</button>

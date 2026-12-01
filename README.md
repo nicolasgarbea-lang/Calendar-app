@@ -11,6 +11,9 @@ A fast, local-first desktop calendar for Windows, inspired by Outlook. It runs a
 - **To-do lists on every event**, ticked off right from the event card. The calendar shows progress such as "1/3" on each event.
 - **To Do page** (left rail, or **Ctrl+4**): every to-do for the day, week or month, grouped by day and event, with overall progress. You can tick tasks, add or delete them, and hide completed ones.
 - **Real Windows notifications for reminders**, even when the window is closed. The app keeps running in the system tray and can start with Windows. Pick any reminder time, including custom ones like "3 hours" or "2 days" before.
+- **Labels with @:** write `@work`, `@lecture`… in an event title to tag it. The tag shows as a coloured chip, and an autocomplete list appears as you type `@`. Manage labels (create, rename, recolour, delete) in **Settings → Labels**.
+- **Focus timer (Pomodoro):** open an event that's happening now and press **Start focus session**. The Focus page (**Ctrl+5**) runs focus periods and short/long breaks with lengths you choose. It shows the event's to-dos so you can tick them off, notifies you when each period ends, and keeps running in the tray.
+- **Productivity page** (**Ctrl+6**): focused time, pomodoros, to-dos done and time in events for any week, month or year, with charts per day, comparison with the previous period, and a breakdown by label.
 - **Background image:** pick any picture in Settings and adjust panel transparency and blur
 - **Drag and drop:** move events between days and times, and drag an event's bottom edge to change its end time
 - **Recurring events:** daily, weekly (on chosen days), monthly (on a day number or "the 2nd Tuesday"), and yearly, with an end date or a number of occurrences. You can edit or delete just one occurrence, this and following ones, or the whole series. Each occurrence keeps its own to-do progress.
@@ -22,6 +25,10 @@ A fast, local-first desktop calendar for Windows, inspired by Outlook. It runs a
 - **Undo** with Ctrl+Z
 
 ![To Do page](docs/todo.png)
+
+![Focus timer](docs/focus.png)
+
+![Productivity](docs/productivity.png)
 
 ## Install (Windows)
 
@@ -47,12 +54,20 @@ Each import becomes a new calendar, with its own color, that you can show or hid
 - In **Settings → Notifications** you can turn this off, make the app start with Windows (installed app only), and send a test notification.
 - If you don't see notifications, check that Windows **Do not disturb** / **Focus** is off, and that notifications for Calendar App are allowed in **Windows Settings → System → Notifications**.
 
+## Labels, focus sessions and productivity
+
+1. **Label your events.** Add `@work`, `@lecture` (or any label you create) to an event title, e.g. `Physics 101 @lecture`. Labels you haven't created yet can be added straight from the `@` suggestions, or in **Settings → Labels**. Renaming a label renames it in your events too.
+2. **Focus on an event.** Click an event that's happening now and press **Start focus session**. The timer starts on the Focus page, and the time counts toward that event's labels. You can also start a session from the Focus page without an event and choose a label for it.
+3. **Adjust the timer** on the Focus page: focus length (default 25 min), short break (5), long break (15), long break after N sessions, and whether breaks or the next focus period start automatically. Space pauses and resumes. Stopping early still records the time you focused (if at least a minute).
+4. **See your progress** on the Productivity page: focused time per day by label, to-dos completed, and totals compared with the previous week, month or year. Every chart has a "Show as table" option.
+
 ## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
 | `N` / `Ctrl+N` | New event |
-| `Ctrl+2` / `Ctrl+4` | Calendar / To Do page |
+| `Ctrl+2` / `Ctrl+4` / `Ctrl+5` / `Ctrl+6` | Calendar / To Do / Focus / Productivity page |
+| `Space` | Pause or resume the focus timer (on the Focus page) |
 | `Ctrl+Enter` | Save the event you're creating |
 | `T` | Go to today |
 | `←` / `→` | Previous / next period |
@@ -132,8 +147,8 @@ src/
     ics-import.js       .ics parsing (uses ical.js)
   renderer/             The UI: plain HTML/CSS/JS modules, no build step
     index.html, styles.css, app.js, store.js
-    lib/                Date maths, recurrence, reminders, to-dos, layout, .ics export
-    ui/                 Views and components (time grid, month, To Do page, editor, ...)
+    lib/                Date maths, recurrence, reminders, to-dos, labels, pomodoro, stats, .ics export
+    ui/                 Views and components (time grid, month, To Do, Focus, Productivity, charts, ...)
 test/                   Node test runner tests + a sample Outlook .ics file
 build/icon.png, .ico    App icons (generated: npm run icons)
 scripts/make-icons.mjs  Draws the icons from the pixel-art logo in src/renderer/ui/logo.js

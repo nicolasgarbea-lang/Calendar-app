@@ -8,6 +8,7 @@ import { openModal } from './dialog.js';
 import { icons } from './icons.js';
 import { reminderPicker } from './reminder-picker.js';
 import { todoEditor } from './todolist.js';
+import { attachLabelAutocomplete } from './labels-ui.js';
 
 export const SHOW_AS_OPTIONS = [
   { value: 'free', label: 'Free' },
@@ -37,7 +38,7 @@ export function openEditor({ heading, draft, allowRecurrence = true, todosShowDo
   const title = h('input', {
     class: 'input title-input',
     type: 'text',
-    placeholder: 'Add a title',
+    placeholder: 'Add a title (type @ to add a label)',
     value: d.title || '',
     'aria-label': 'Title',
     autofocus: true,
@@ -393,6 +394,7 @@ export function openEditor({ heading, draft, allowRecurrence = true, todosShowDo
   writeTimes();
   syncCalendarDot();
   renderRepeat();
+  attachLabelAutocomplete(title);
   modal = openModal({ title: heading, content, footer, className: 'modal-editor' });
   return modal;
 }

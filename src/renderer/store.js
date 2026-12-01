@@ -3,6 +3,8 @@
 
 import { localeWeekStart } from './lib/dates.js';
 import { replaceTodos, setTodoDone, todosFor } from './lib/todos.js';
+import { LABEL_COLORS, removeLabelFromText, renameLabelInText } from './lib/labels.js';
+import { DEFAULT_POMODORO, idleTimer } from './lib/pomodoro.js';
 
 export const PALETTE = [
   { name: 'Blue', value: '#0f6cbd' },
@@ -44,6 +46,8 @@ function defaultSettings() {
     background: null, // { file } chosen in settings
     panelOpacity: 80, // % opacity of panels over the background image
     backgroundBlur: 12, // px
+    pomodoro: { ...DEFAULT_POMODORO },
+    productivityRange: 'week', // 'week' | 'month' | 'year'
   };
 }
 
@@ -52,6 +56,12 @@ function defaultData() {
     version: 1,
     calendars: [{ id: uid(), name: 'Calendar', color: PALETTE[0].value, visible: true }],
     events: [],
+    labels: [
+      { id: uid(), name: 'work', color: LABEL_COLORS[0].light },
+      { id: uid(), name: 'lecture', color: LABEL_COLORS[1].light },
+    ],
+    focusSessions: [],
+    timer: idleTimer(),
     settings: defaultSettings(),
   };
 }
@@ -62,6 +72,10 @@ function normalize(data) {
   d.calendars = Array.isArray(d.calendars) && d.calendars.length ? d.calendars : defaultData().calendars;
   d.events = Array.isArray(d.events) ? d.events : [];
   d.settings = { ...defaultSettings(), ...(d.settings || {}) };
+  d.settings.pomodoro = { ...DEFAULT_POMODORO, ...(d.settings.pomodoro || {}) };
+  d.labels = Array.isArray(d.labels) ? d.labels : defaultData().labels;
+  d.focusSessions = Array.isArray(d.focusSessions) ? d.focusSessions : [];
+  d.timer = d.timer && typeof d.timer === 'object' ? d.timer : idleTimer();
   for (const ev of d.events) {
     ev.exdates ||= [];
     ev.recurrence ??= null;
@@ -101,6 +115,9 @@ class Store {
   get settings() {
     return this.data.settings;
   }
+  get labels() {
+    return this.data.labels;
+  }
 
   subscribe(fn) {
     this.listeners.add(fn);
@@ -130,7 +147,7 @@ class Store {
 
   /** Applies a change that can be undone with Ctrl+Z. */
   mutate(fn) {
-    this.undoStack.push(JSON.stringify({ calendars: this.data.calendars, events: this.data.events }));
+    this.undoStack.push(JSON.stringify({ calendars: this.data.calendars, events: this.data.events, labels: this.data.labels }));
     if (this.undoStack.length > 50) this.undoStack.shift();
     const result = fn(this.data);
     this.save();
@@ -295,6 +312,57 @@ class Store {
       master.recurrence = { ...master.recurrence, until: untilKey };
       delete master.recurrence.count;
     });
+  }
+
+  // ---------- Labels ----------
+
+  /** With `quiet`, the UI isn't re-rendered (so an open event form stays open). */
+  addLabel(name, color, { quiet = false } = {}) {
+    const label = { id: uid(), name, color };
+    if (quiet) {
+      this.data.labels.push(label);
+      this.save();
+    } else {
+      this.mutate((d) => d.labels.push(label));
+    }
+    return label;
+  }
+
+  /**
+   * Saves the label list from Settings. Renamed labels are renamed in event
+   * titles too; for deleted labels, `stripDeleted` also removes "@name" from titles.
+   */
+  saveLabels(next, { stripDeleted = false } = {}) {
+    this.mutate((d) => {
+      const before = new Map(d.labels.map((l) => [l.id, l]));
+      const after = new Map(next.map((l) => [l.id, l]));
+      for (const ev of d.events) {
+        let title = ev.title || '';
+        for (const [id, old] of before) {
+          const now = after.get(id);
+          if (now && now.name !== old.name) title = renameLabelInText(title, old.name, now.name);
+          if (!now && stripDeleted) title = removeLabelFromText(title, old.name);
+        }
+        if (title !== (ev.title || '')) ev.title = title;
+      }
+      d.labels = next.map((l) => ({ id: l.id, name: l.name, color: l.color }));
+    });
+  }
+
+  // ---------- Focus timer ----------
+
+  /** Saves the timer state (not undoable). */
+  setTimer(timer, { emit = false } = {}) {
+    this.data.timer = timer;
+    this.save();
+    if (emit) this.emit();
+  }
+
+  /** Records finished focus periods. */
+  addFocusSessions(logs) {
+    if (!logs.length) return;
+    for (const l of logs) this.data.focusSessions.push({ id: uid(), ...l });
+    this.save();
   }
 
   /** Adds a batch of imported events into a new calendar. */
