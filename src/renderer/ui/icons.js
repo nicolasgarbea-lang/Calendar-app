@@ -1,5 +1,7 @@
 // Inline SVG icons (Fluent-style outlines), sized by the surrounding font.
 
+import { logoSvg } from './logo.js';
+
 const svg = (body, vb = '0 0 20 20') =>
   `<svg class="icon" viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
@@ -31,5 +33,5 @@ export const icons = {
   status: svg('<rect x="3.5" y="3.5" width="13" height="13" rx="3"/>'),
   check: svg('<path d="m4.5 10.5 3.5 3.5 7.5-8"/>'),
   open: svg('<path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V12M11 4h5v5M16 4l-7 7"/>'),
-  logo: `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="26" rx="5" fill="#0f6cbd"/><rect x="2" y="4" width="28" height="8" rx="4" fill="#0c3b5e"/><rect x="2" y="9" width="28" height="3" fill="#0c3b5e"/><rect x="8" y="1.5" width="3" height="6" rx="1.5" fill="#cfe4fa"/><rect x="21" y="1.5" width="3" height="6" rx="1.5" fill="#cfe4fa"/><g fill="#fff"><rect x="7" y="15" width="4" height="4" rx="1"/><rect x="14" y="15" width="4" height="4" rx="1"/><rect x="21" y="15" width="4" height="4" rx="1" opacity=".55"/><rect x="7" y="22" width="4" height="4" rx="1" opacity=".55"/><rect x="14" y="22" width="4" height="4" rx="1" opacity=".55"/></g></svg>`,
+  logo: logoSvg(),
 };

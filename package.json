@@ -16,7 +16,8 @@
     "start": "electron .",
     "test": "node --test",
     "dist": "electron-builder --win --publish never",
-    "pack": "electron-builder --dir --publish never"
+    "pack": "electron-builder --dir --publish never",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "ical.js": "^2.2.1"
@@ -35,6 +36,7 @@
     "files": [
       "src/**/*",
       "build/icon.png",
+      "build/icon.ico",
       "package.json"
     ],
     "win": {
@@ -52,7 +54,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,

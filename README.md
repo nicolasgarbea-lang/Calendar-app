@@ -84,6 +84,14 @@ npm run dist
 
 `npm run dist` builds the Windows installer and the portable `.exe` into `dist/`. Run it on Windows.
 
+### Changing the logo
+
+The pixel-art alien logo is defined as a small text grid in [`src/renderer/ui/logo.js`](src/renderer/ui/logo.js), with each character being one pixel. Edit it, then regenerate the Windows and app icons:
+
+```bash
+npm run icons
+```
+
 ### Releasing
 
 GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs the tests and builds the Windows installers on every push. To publish a release, bump `version` in `package.json` and push a tag:
@@ -111,7 +119,8 @@ src/
     lib/                Date maths, recurrence expansion, layout, .ics export
     ui/                 Views and components (time grid, month, editor, ...)
 test/                   Node test runner tests + a sample Outlook .ics file
-build/icon.png          App icon used for the installer and window
+build/icon.png, .ico    App icons (generated: npm run icons)
+scripts/make-icons.mjs  Draws the icons from the pixel-art logo in src/renderer/ui/logo.js
 ```
 
 The UI also runs in a plain browser for quick experiments. Data then goes to `localStorage`, and import needs the desktop app:

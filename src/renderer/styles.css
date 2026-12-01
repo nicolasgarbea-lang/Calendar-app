@@ -364,8 +364,8 @@ body.custom-titlebar .titlebar {
   display: inline-flex;
 }
 .app-logo .logo {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
 .app-name {
   font-weight: 600;

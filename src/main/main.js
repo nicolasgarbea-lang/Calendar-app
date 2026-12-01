@@ -77,7 +77,7 @@ function titleBarColors() {
 }
 
 function createWindow() {
-  const icon = path.join(ASSETS_DIR, 'icon.png');
+  const icon = path.join(ASSETS_DIR, IS_WINDOWS ? 'icon.ico' : 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
