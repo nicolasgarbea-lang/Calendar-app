@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Calendar</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <button id="toggle-sidebar" class="icon-btn" title="Show or hide navigation pane" aria-label="Toggle navigation pane"></button>
+        <span id="app-logo" class="app-logo"></span>
+        <span class="app-name">Calendar</span>
+      </div>
+      <div class="search" role="search">
+        <span id="search-icon" class="search-icon"></span>
+        <input id="search" type="search" placeholder="Search events" autocomplete="off" aria-label="Search events" />
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <div class="titlebar-right">
+        <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside id="sidebar" aria-label="Navigation pane">
+        <button id="new-event" class="btn primary new-event-btn" title="New event (N)">New event</button>
+        <div id="minical" class="minical"></div>
+        <section class="cal-section">
+          <div class="cal-section-head">
+            <span>My calendars</span>
+            <button id="add-calendar" class="icon-btn small" title="Add calendar" aria-label="Add calendar"></button>
+          </div>
+          <ul id="calendar-list" class="cal-list"></ul>
+        </section>
+      </aside>
+
+      <main class="main">
+        <div class="commandbar" role="toolbar" aria-label="Calendar navigation">
+          <button id="today-btn" class="btn" title="Go to today (T)">Today</button>
+          <button id="prev-btn" class="icon-btn" title="Previous (←)" aria-label="Previous"></button>
+          <button id="next-btn" class="icon-btn" title="Next (→)" aria-label="Next"></button>
+          <h1 id="range-title" class="range-title" aria-live="polite"></h1>
+          <div class="spacer"></div>
+          <div id="view-switcher" class="segmented" role="group" aria-label="Calendar view">
+            <button data-view="day" title="Day (D)">Day</button>
+            <button data-view="workweek" title="Work week (O)">Work week</button>
+            <button data-view="week" title="Week (W)">Week</button>
+            <button data-view="month" title="Month (M)">Month</button>
+          </div>
+          <div class="divider"></div>
+          <button id="import-btn" class="btn subtle" title="Import an .ics file (from Outlook, Google, Apple...)">Import</button>
+          <button id="export-btn" class="btn subtle" title="Export visible calendars as .ics">Export</button>
+        </div>
+        <div id="view" class="view"></div>
+      </main>
+    </div>
+
+    <div id="overlay-root"></div>
+    <div id="toast-root" aria-live="polite"></div>
+  </body>
+</html>
