@@ -2,6 +2,7 @@
 
 import { addDays, dateKey, diffDays, format, isSameDay, startOfMonth, startOfWeek } from '../lib/dates.js';
 import { layoutLanes } from '../lib/layout.js';
+import { todoProgress } from '../lib/todos.js';
 import { attachDayInteractions } from './daydrag.js';
 import { clear, h } from './dom.js';
 import { icons } from './icons.js';
@@ -120,6 +121,10 @@ export function renderMonth(root, p) {
           !occ.allDay && !startsBefore ? h('span', { class: 'bar-time' }, format.time(occ.start)) : null,
           occ.recurring ? h('span', { class: 'bar-icon', html: icons.repeat }) : null,
           h('span', { class: 'bar-title' }, occ.event.title || '(No title)'),
+          (() => {
+            const t = todoProgress(occ.event, occ.key);
+            return t.total ? h('span', { class: 'bar-tasks', title: `${t.done} of ${t.total} to-dos done` }, `${t.done}/${t.total}`) : null;
+          })(),
         ),
       );
     }

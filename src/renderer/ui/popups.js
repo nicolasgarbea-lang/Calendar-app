@@ -1,18 +1,33 @@
-// Quick-create popup (click an empty slot) and the event "peek" card (click an event).
+// Quick-create popup (click or drag on the calendar) and the event "peek" card.
 
 import { formatRange } from '../lib/dates.js';
 import { describeRecurrence, eventStart } from '../lib/recurrence.js';
+import { reminderLabel } from '../lib/reminders.js';
+import { todosFor } from '../lib/todos.js';
 import { store } from '../store.js';
 import { h } from './dom.js';
 import { openPopover } from './dialog.js';
 import { icons } from './icons.js';
-import { REMINDER_OPTIONS, SHOW_AS_OPTIONS } from './editor.js';
+import { SHOW_AS_OPTIONS } from './editor.js';
+import { reminderPicker } from './reminder-picker.js';
+import { todoChecklist, todoEditor } from './todolist.js';
 
 /**
- * @param {object} o { rect, start, end, allDay, calendarId, onSave(fields), onMore(fields), onClose }
+ * Flow: type a title → Enter → description → Tab → to-dos (Enter adds each one).
+ * Ctrl+Enter (or the Save button) saves from anywhere.
+ * @param {object} o { rect, start, end, allDay, calendarId, reminder, onSave(fields), onMore(fields), onClose }
  */
-export function openQuickCreate({ rect, start, end, allDay, calendarId, onSave, onMore, onClose }) {
+export function openQuickCreate({ rect, start, end, allDay, calendarId, reminder, onSave, onMore, onClose }) {
   const title = h('input', { class: 'input title-input', type: 'text', placeholder: 'Add a title', 'aria-label': 'Title' });
+  const description = h('textarea', {
+    class: 'input qc-description',
+    rows: 2,
+    placeholder: 'Add a description',
+    'aria-label': 'Description',
+  });
+  const todos = todoEditor([], { showDone: false });
+  const remind = reminderPicker(reminder, { label: 'Reminder' });
+
   const calendarSelect = h(
     'select',
     { class: 'input', 'aria-label': 'Calendar' },
@@ -23,7 +38,16 @@ export function openQuickCreate({ rect, start, end, allDay, calendarId, onSave, 
   calendarSelect.addEventListener('change', syncDot);
   syncDot();
 
-  const fields = () => ({ title: title.value.trim(), calendarId: calendarSelect.value, start, end, allDay });
+  const fields = () => ({
+    title: title.value.trim(),
+    description: description.value.trim(),
+    todos: todos.todos,
+    reminder: remind.value,
+    calendarId: calendarSelect.value,
+    start,
+    end,
+    allDay,
+  });
 
   const save = () => {
     pop.close();
@@ -31,21 +55,28 @@ export function openQuickCreate({ rect, start, end, allDay, calendarId, onSave, 
   };
 
   title.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      save();
+      description.focus();
     }
   });
+
+  const section = (icon, ...content) =>
+    h('div', { class: 'qc-row' }, h('span', { class: 'form-icon', html: icon }), h('div', { class: 'qc-field' }, content));
 
   const content = h(
     'div',
     { class: 'quick-create' },
     h('div', { class: 'qc-title' }, title),
-    h('div', { class: 'qc-row' }, h('span', { class: 'form-icon', html: icons.clock }), h('span', null, formatRange(start, end, allDay))),
-    h('div', { class: 'qc-row' }, h('span', { class: 'form-icon', html: icons.calendar }), h('div', { class: 'with-dot' }, dot, calendarSelect)),
+    h('div', { class: 'qc-time' }, formatRange(start, end, allDay)),
+    section(icons.notes, description),
+    section(icons.checklist, h('div', { class: 'qc-label' }, 'To-do'), todos.el),
+    section(icons.bell, remind.el),
+    section(icons.calendar, h('div', { class: 'with-dot' }, dot, calendarSelect)),
     h(
       'div',
       { class: 'qc-actions' },
+      h('span', { class: 'qc-hint' }, 'Ctrl+Enter to save'),
       h(
         'button',
         {
@@ -60,19 +91,30 @@ export function openQuickCreate({ rect, start, end, allDay, calendarId, onSave, 
       h('button', { class: 'btn primary', onclick: save }, 'Save'),
     ),
   );
+  content.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      save();
+    }
+  });
+
   const pop = openPopover(rect, content, { className: 'qc-popover', onClose });
-  requestAnimationFrame(() => title.focus());
+  // Focus right away so the first keystrokes after releasing the mouse aren't lost.
+  title.focus();
+  requestAnimationFrame(() => {
+    if (!content.contains(document.activeElement)) title.focus();
+  });
   return pop;
 }
 
 /**
- * @param {object} o { rect, occurrence, onEdit(), onDelete() }
+ * @param {object} o { rect, occurrence, onEdit(), onDelete(), onTodosChanged() }
  */
-export function openPeek({ rect, occurrence, onEdit, onDelete }) {
+export function openPeek({ rect, occurrence, onEdit, onDelete, onTodosChanged }) {
   const ev = occurrence.event;
   const cal = store.calendar(ev.calendarId);
-  const reminderLabel = REMINDER_OPTIONS.find((r) => r.value === String(ev.reminder ?? ''))?.label;
   const showAsLabel = SHOW_AS_OPTIONS.find((s) => s.value === (ev.showAs || 'busy'))?.label;
+  const tasks = todosFor(ev, occurrence.key);
 
   const actions = h(
     'div',
@@ -93,7 +135,7 @@ export function openPeek({ rect, occurrence, onEdit, onDelete }) {
     h('div', { class: 'peek-time' }, formatRange(occurrence.start, occurrence.end, occurrence.allDay)),
     row(icons.repeat, ev.recurrence ? describeRecurrence(ev.recurrence, eventStart(ev)) : ''),
     row(icons.location, ev.location),
-    row(icons.bell, ev.reminder != null ? reminderLabel : ''),
+    row(icons.bell, ev.reminder != null ? reminderLabel(ev.reminder) : ''),
     row(icons.status, showAsLabel && ev.showAs !== 'busy' ? `Show as ${showAsLabel.toLowerCase()}` : ''),
     h(
       'div',
@@ -102,23 +144,14 @@ export function openPeek({ rect, occurrence, onEdit, onDelete }) {
       h('span', null, cal?.name || 'Calendar'),
     ),
     ev.description ? h('div', { class: 'peek-notes' }, ev.description) : null,
+    tasks.length
+      ? todoChecklist(tasks, (todoId, done) => {
+          store.setTodoDone(ev.id, occurrence.key, todoId, done, { quiet: true });
+          onTodosChanged?.();
+        })
+      : null,
   );
 
-  content.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target === content) {
-      pop.close();
-      onEdit();
-    }
-  });
-
   const pop = openPopover(rect, content, { className: 'peek-popover' });
-  pop.onEdit = () => {
-    pop.close();
-    onEdit();
-  };
-  pop.onDelete = () => {
-    pop.close();
-    onDelete();
-  };
   return pop;
 }

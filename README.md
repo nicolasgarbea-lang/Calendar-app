@@ -4,19 +4,24 @@ A fast, local-first desktop calendar for Windows, inspired by Outlook. It runs a
 
 ![Calendar App work-week view](docs/screenshot.png)
 
-## Features (v0.1)
+## Features
 
 - **Outlook-style views:** Day, Work week, Week and Month, plus a mini calendar and a calendar list
-- **Fast event creation:** click or drag on the grid to create an event, then type a title and press Enter. Use *More options* for the full form.
+- **Fast event creation:** drag across the hours you want, type a title, press **Enter**, add a description, press **Tab**, then type to-dos and press **Enter** after each one. **Ctrl+Enter** saves.
+- **To-do lists on every event**, ticked off right from the event card. The calendar shows progress such as "1/3" on each event.
+- **To Do page** (left rail, or **Ctrl+4**): every to-do for the day, week or month, grouped by day and event, with overall progress. You can tick tasks, add or delete them, and hide completed ones.
+- **Real Windows notifications for reminders**, even when the window is closed. The app keeps running in the system tray and can start with Windows. Pick any reminder time, including custom ones like "3 hours" or "2 days" before.
+- **Background image:** pick any picture in Settings and adjust panel transparency and blur
 - **Drag and drop:** move events between days and times, and drag an event's bottom edge to change its end time
-- **Recurring events:** daily, weekly (on chosen days), monthly (on a day number or "the 2nd Tuesday"), and yearly, with an end date or a number of occurrences. You can edit or delete just one occurrence, this and following ones, or the whole series.
+- **Recurring events:** daily, weekly (on chosen days), monthly (on a day number or "the 2nd Tuesday"), and yearly, with an end date or a number of occurrences. You can edit or delete just one occurrence, this and following ones, or the whole series. Each occurrence keeps its own to-do progress.
 - **Multiple calendars:** each has its own color and can be shown or hidden
 - **Import from Outlook, Google or Apple** via `.ics` files. Time zones, exceptions and moved occurrences are kept.
 - **Export** any calendar back to `.ics`
-- **Reminders:** Windows notifications before events start
-- **Search** across all events
+- **Search** across events, notes and to-dos
 - **Light and dark themes** (they follow Windows by default), plus a work-week and working-hours setting
 - **Undo** with Ctrl+Z
+
+![To Do page](docs/todo.png)
 
 ## Install (Windows)
 
@@ -34,14 +39,24 @@ A fast, local-first desktop calendar for Windows, inspired by Outlook. It runs a
 
 Each import becomes a new calendar, with its own color, that you can show or hide.
 
+## Reminders and notifications
+
+- Set a reminder on any event: choose a preset, or **Custom…** for any number of minutes, hours, days or weeks before.
+- Reminders arrive as normal Windows notifications. Click one to jump to the event.
+- When you close the window, Calendar App keeps running in the **system tray** (the icons near the clock), so reminders still arrive. Right-click the tray icon to open the app or quit it.
+- In **Settings → Notifications** you can turn this off, make the app start with Windows (installed app only), and send a test notification.
+- If you don't see notifications, check that Windows **Do not disturb** / **Focus** is off, and that notifications for Calendar App are allowed in **Windows Settings → System → Notifications**.
+
 ## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
 | `N` / `Ctrl+N` | New event |
+| `Ctrl+2` / `Ctrl+4` | Calendar / To Do page |
+| `Ctrl+Enter` | Save the event you're creating |
 | `T` | Go to today |
 | `←` / `→` | Previous / next period |
-| `D` `O` `W` `M` (or `1`–`4`) | Day / Work week / Week / Month view |
+| `D` `O` `W` `M` (or `1`–`4`) | Day / Work week / Week / Month view (on the To Do page: `D` `W` `M`) |
 | `/` or `Ctrl+E` | Search |
 | `Enter` / `Delete` | Edit / delete the selected event |
 | `Ctrl+Z` | Undo |
@@ -56,7 +71,7 @@ Everything is stored in one JSON file on your computer:
 %APPDATA%\Calendar App\calendar-data.json
 ```
 
-A backup of the previous version (`calendar-data.json.bak`) is kept next to it. The exact path is shown in **Settings → About**.
+A backup of the previous version (`calendar-data.json.bak`) is kept next to it, and your background image is copied into a `backgrounds` folder there. The exact path is shown in **Settings → About**.
 
 ## Development
 
@@ -111,13 +126,14 @@ The installers are then attached to a new release on the Releases page.
 ```
 src/
   main/                 Electron main process (window, storage, file dialogs)
-    main.js
+    main.js             Window, system tray, storage, file dialogs
+    reminders.js        Background reminder service (native notifications)
     preload.cjs         The small, safe API the UI can call
     ics-import.js       .ics parsing (uses ical.js)
   renderer/             The UI: plain HTML/CSS/JS modules, no build step
     index.html, styles.css, app.js, store.js
-    lib/                Date maths, recurrence expansion, layout, .ics export
-    ui/                 Views and components (time grid, month, editor, ...)
+    lib/                Date maths, recurrence, reminders, to-dos, layout, .ics export
+    ui/                 Views and components (time grid, month, To Do page, editor, ...)
 test/                   Node test runner tests + a sample Outlook .ics file
 build/icon.png, .ico    App icons (generated: npm run icons)
 scripts/make-icons.mjs  Draws the icons from the pixel-art logo in src/renderer/ui/logo.js
@@ -135,7 +151,8 @@ npx http-server src/renderer
 - [ ] Live two-way sync with Outlook / Microsoft 365 (Microsoft Graph)
 - [ ] Google Calendar and CalDAV (iCloud, Fastmail, Nextcloud) sync
 - [ ] Agenda / list view
-- [ ] System tray icon and start with Windows, so reminders arrive while the window is closed
+- [ ] Snooze buttons on reminder notifications
+- [ ] Stand-alone to-dos that aren't attached to an event
 - [ ] Auto-update
 - [ ] Code signing
 

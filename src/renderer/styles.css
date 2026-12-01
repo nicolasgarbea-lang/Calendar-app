@@ -3,6 +3,8 @@
    ========================================================================== */
 
 :root {
+  --bg-solid: var(--bg);
+  --surface-solid: var(--surface);
   --bg: #f5f5f5;
   --surface: #ffffff;
   --surface-2: #fafafa;
@@ -453,10 +455,62 @@ body.custom-titlebar .titlebar {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-columns: 64px 256px minmax(0, 1fr);
 }
 body.sidebar-collapsed .workspace {
-  grid-template-columns: 0 minmax(0, 1fr);
+  grid-template-columns: 64px 0 minmax(0, 1fr);
+}
+
+/* Left rail: switch between Calendar and To Do */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+}
+.rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 52px;
+  padding: 7px 0 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 14px;
+  position: relative;
+}
+.rail-btn .icon {
+  width: 22px;
+  height: 22px;
+}
+.rail-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.rail-btn.active {
+  background: var(--surface-solid);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+.rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+body.page-todo .calendar-only,
+body.page-calendar .todo-only {
+  display: none !important;
 }
 body.sidebar-collapsed #sidebar {
   visibility: hidden;
@@ -490,7 +544,7 @@ body.sidebar-collapsed #sidebar {
   overflow: hidden;
 }
 body.sidebar-collapsed .main {
-  margin-left: 8px;
+  margin-left: 0;
 }
 
 .commandbar {
@@ -722,19 +776,19 @@ body.sidebar-collapsed .main {
 .ev,
 .bar.filled,
 .bar.allday {
-  background: color-mix(in srgb, var(--ev) var(--ev-tint), var(--surface));
+  background: color-mix(in srgb, var(--ev) var(--ev-tint), var(--surface-solid));
   color: color-mix(in srgb, var(--ev) var(--ev-text-mix), var(--text));
   border-left: 3px solid var(--ev);
 }
 .ev:hover,
 .bar.filled:hover,
 .bar.allday:hover {
-  background: color-mix(in srgb, var(--ev) calc(var(--ev-tint) + 10%), var(--surface));
+  background: color-mix(in srgb, var(--ev) calc(var(--ev-tint) + 10%), var(--surface-solid));
 }
 .ev.show-free,
 .bar.filled.show-free,
 .bar.allday.show-free {
-  background: var(--surface);
+  background: var(--surface-solid);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ev) 50%, transparent);
 }
 .ev.show-tentative,
@@ -742,14 +796,14 @@ body.sidebar-collapsed .main {
 .bar.allday.show-tentative {
   background: repeating-linear-gradient(
     -45deg,
-    color-mix(in srgb, var(--ev) var(--ev-tint), var(--surface)) 0 5px,
-    var(--surface) 5px 10px
+    color-mix(in srgb, var(--ev) var(--ev-tint), var(--surface-solid)) 0 5px,
+    var(--surface-solid) 5px 10px
   );
 }
 .ev.show-oof,
 .bar.filled.show-oof,
 .bar.allday.show-oof {
-  background: color-mix(in srgb, #8764b8 calc(var(--ev-tint) + 8%), var(--surface));
+  background: color-mix(in srgb, #8764b8 calc(var(--ev-tint) + 8%), var(--surface-solid));
 }
 
 /* ==========================================================================
@@ -1603,4 +1657,515 @@ code.path {
   overflow: auto;
   border-radius: 8px;
   box-shadow: var(--shadow);
+}
+
+/* ==========================================================================
+   To-dos: editors, checklists, badges
+   ========================================================================== */
+
+.form-label,
+.qc-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.todo-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.todo-edit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.todo-edit-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 0;
+}
+.todo-bullet {
+  width: 6px;
+  height: 6px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: none;
+}
+.todo-text {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+}
+.todo-text:hover {
+  border-color: var(--border);
+}
+.todo-text:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface-solid);
+}
+.todo-text.done,
+.todo-label.done {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.todo-remove {
+  opacity: 0;
+}
+.todo-edit-item:hover .todo-remove,
+.todo-card-item:hover .todo-remove,
+.todo-remove:focus-visible {
+  opacity: 1;
+}
+.todo-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-text);
+}
+.todo-add-icon {
+  display: inline-flex;
+  padding: 0 2px;
+}
+.todo-add-icon .icon {
+  width: 16px;
+  height: 16px;
+}
+.todo-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: none;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: transparent;
+}
+.todo-add-input:focus {
+  outline: none;
+  border-bottom: 2px solid var(--accent);
+}
+.todo-add-input::placeholder {
+  color: var(--accent-text);
+  opacity: 0.85;
+}
+
+.todo-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.todo-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.todo-progress-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+.todo-progress-bar .fill {
+  display: block;
+  height: 100%;
+  background: var(--ev, var(--accent));
+  transition: width 0.2s;
+}
+.todo-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.todo-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 2px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.todo-check input {
+  margin-top: 2px;
+  flex: none;
+}
+.todo-label {
+  overflow-wrap: anywhere;
+}
+
+.ev-tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  font-weight: 600;
+}
+.ev-tasks .icon {
+  width: 12px;
+  height: 12px;
+}
+.ev-tasks span {
+  display: inline-flex;
+}
+.ev-tasks.all-done {
+  opacity: 0.7;
+}
+.bar-tasks {
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ev) 20%, transparent);
+  font-size: 11px;
+  line-height: 16px;
+  flex: none;
+}
+
+/* Quick create (drag on the calendar) */
+.quick-create {
+  width: 380px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  gap: 10px;
+}
+.qc-time {
+  margin-top: -4px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.qc-row {
+  align-items: flex-start;
+}
+.qc-row > .form-icon {
+  padding-top: 6px;
+}
+.qc-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qc-field > .input,
+.qc-description {
+  width: 100%;
+}
+.qc-description {
+  min-height: 52px;
+  resize: vertical;
+}
+.qc-hint {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.qc-actions {
+  align-items: center;
+}
+
+/* Reminder picker */
+.reminder-picker {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.reminder-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* Settings additions */
+.settings-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.settings-check input {
+  margin-top: 2px;
+  flex: none;
+}
+.settings-check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-check.disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.check-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.bg-settings {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.bg-preview {
+  width: 168px;
+  height: 104px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2) center / cover no-repeat;
+}
+.bg-preview.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.range-field {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.range-field input {
+  accent-color: var(--accent);
+}
+.range-value {
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+}
+
+/* ==========================================================================
+   To Do page
+   ========================================================================== */
+
+.todo-page {
+  height: 100%;
+  overflow-y: auto;
+}
+.todo-inner {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+}
+.todo-summary {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface-solid)), var(--surface-solid));
+  border: 1px solid var(--border);
+}
+.ts-big {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+}
+.ts-sub {
+  color: var(--text-2);
+}
+.ts-progress {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ts-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.ts-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.25s;
+}
+.ts-pct {
+  font-weight: 600;
+  color: var(--accent-text);
+  min-width: 40px;
+  text-align: right;
+}
+.todo-day {
+  margin-bottom: 20px;
+}
+.todo-day-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 600;
+}
+.todo-day.today .todo-day-title {
+  color: var(--accent-text);
+}
+.todo-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.todo-card {
+  margin-bottom: 10px;
+  padding: 10px 14px 8px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--ev);
+  border-radius: 6px;
+  background: var(--surface-solid);
+}
+.todo-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.todo-card-time {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.todo-card-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.todo-card-title:hover {
+  text-decoration: underline;
+  color: var(--accent-text);
+}
+.todo-card-progress {
+  padding: 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ev) 16%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.todo-card-progress.all-done {
+  background: color-mix(in srgb, #107c10 20%, transparent);
+  color: color-mix(in srgb, #107c10 70%, var(--text));
+}
+.todo-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.todo-card-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 4px;
+}
+.todo-card-item:hover {
+  background: var(--hover);
+}
+.todo-card-item .todo-check {
+  flex: 1;
+  font-size: 14px;
+}
+.todo-card .todo-add {
+  margin-top: 2px;
+}
+.todo-card .todo-add-input {
+  border-bottom-color: transparent;
+}
+.todo-card .todo-add-input:focus {
+  border-bottom-color: var(--accent);
+}
+.todo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--text-2);
+}
+.todo-empty-icon .icon {
+  width: 48px;
+  height: 48px;
+  color: var(--accent-text);
+  opacity: 0.6;
+}
+.todo-empty-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.todo-empty-text {
+  max-width: 380px;
+  margin-bottom: 8px;
+}
+
+/* ==========================================================================
+   Background image (Settings → Background)
+   ========================================================================== */
+
+body.has-bg {
+  background: var(--bg-solid) var(--bg-image) center / cover no-repeat;
+}
+body.has-bg .titlebar,
+body.has-bg #sidebar,
+body.has-bg .rail {
+  background: color-mix(in srgb, var(--bg-solid) var(--panel-pct, 80%), transparent);
+  backdrop-filter: blur(var(--bg-blur, 12px));
+}
+body.has-bg .titlebar {
+  -webkit-app-region: drag;
+}
+body.has-bg .main {
+  background: color-mix(in srgb, var(--surface-solid) var(--panel-pct, 80%), transparent);
+  backdrop-filter: blur(var(--bg-blur, 12px));
+  /* Inside the main panel, only the panel itself is translucent. */
+  --surface: transparent;
+  --surface-2: color-mix(in srgb, var(--text) 3%, transparent);
+  --off-hours: color-mix(in srgb, var(--text) 4%, transparent);
+  --work-hours: transparent;
+}
+body.has-bg .main .btn:not(.primary):not(.subtle),
+body.has-bg .segmented button.active {
+  background: color-mix(in srgb, var(--surface-solid) 70%, transparent);
+}
+body.has-bg .search input,
+body.has-bg .search-results {
+  background: var(--surface-solid);
+}
+body.has-bg .todo-summary {
+  background: color-mix(in srgb, var(--surface-solid) 70%, transparent);
 }

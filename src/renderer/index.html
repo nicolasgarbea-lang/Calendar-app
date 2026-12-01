@@ -30,6 +30,10 @@
     </header>
 
     <div class="workspace">
+      <nav class="rail" aria-label="Pages">
+        <button id="rail-calendar" class="rail-btn" data-page="calendar" title="Calendar (Ctrl+2)"><span>Calendar</span></button>
+        <button id="rail-todo" class="rail-btn" data-page="todo" title="To Do (Ctrl+4)"><span>To Do</span></button>
+      </nav>
       <aside id="sidebar" aria-label="Navigation pane">
         <button id="new-event" class="btn primary new-event-btn" title="New event (N)">New event</button>
         <div id="minical" class="minical"></div>
@@ -49,15 +53,21 @@
           <button id="next-btn" class="icon-btn" title="Next (→)" aria-label="Next"></button>
           <h1 id="range-title" class="range-title" aria-live="polite"></h1>
           <div class="spacer"></div>
-          <div id="view-switcher" class="segmented" role="group" aria-label="Calendar view">
+          <div id="view-switcher" class="segmented calendar-only" role="group" aria-label="Calendar view">
             <button data-view="day" title="Day (D)">Day</button>
             <button data-view="workweek" title="Work week (O)">Work week</button>
             <button data-view="week" title="Week (W)">Week</button>
             <button data-view="month" title="Month (M)">Month</button>
           </div>
-          <div class="divider"></div>
-          <button id="import-btn" class="btn subtle" title="Import an .ics file (from Outlook, Google, Apple...)">Import</button>
-          <button id="export-btn" class="btn subtle" title="Export visible calendars as .ics">Export</button>
+          <button id="hide-done-btn" class="btn subtle todo-only" title="Show or hide completed to-dos"><span>Hide completed</span></button>
+          <div id="todo-switcher" class="segmented todo-only" role="group" aria-label="To-do timeframe">
+            <button data-range="day" title="Day (D)">Day</button>
+            <button data-range="week" title="Week (W)">Week</button>
+            <button data-range="month" title="Month (M)">Month</button>
+          </div>
+          <div class="divider calendar-only"></div>
+          <button id="import-btn" class="btn subtle calendar-only" title="Import an .ics file (from Outlook, Google, Apple...)">Import</button>
+          <button id="export-btn" class="btn subtle calendar-only" title="Export visible calendars as .ics">Export</button>
         </div>
         <div id="view" class="view"></div>
       </main>

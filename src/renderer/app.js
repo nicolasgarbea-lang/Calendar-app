@@ -1,4 +1,4 @@
-// App controller: navigation, rendering, and event actions.
+// App controller: pages, navigation, rendering, and event actions.
 
 import {
   addDays,
@@ -15,6 +15,8 @@ import {
 } from './lib/dates.js';
 import { eventsToIcs } from './lib/ics-export.js';
 import { eventEnd, eventStart, occurrencesInRange } from './lib/recurrence.js';
+import { dueReminders, startsIn } from './lib/reminders.js';
+import { todosFor } from './lib/todos.js';
 import { store } from './store.js';
 import { $, h, isTyping } from './ui/dom.js';
 import {
@@ -32,13 +34,15 @@ import { MiniCalendar } from './ui/minical.js';
 import { monthGridRange, renderMonth } from './ui/month.js';
 import { openPeek, openQuickCreate } from './ui/popups.js';
 import { attachSearch } from './ui/search.js';
-import { openSettings } from './ui/settings.js';
+import { applyBackground, openSettings } from './ui/settings.js';
 import { renderCalendarList } from './ui/sidebar.js';
 import { HOUR_HEIGHT, renderTimeGrid } from './ui/timegrid.js';
+import { renderTodoPage, todoRange, todoRangeTitle } from './ui/todopage.js';
 
 const api = window.calendarApi;
 
 const VIEWS = ['day', 'workweek', 'week', 'month'];
+const TODO_RANGES = ['day', 'week', 'month'];
 
 const state = {
   date: startOfDay(new Date()),
@@ -47,9 +51,11 @@ const state = {
 
 let appInfo = null;
 let viewHandle = null;
-let peek = null; // { occ, pop }
+let peek = null; // { occ, pop, dirty }
 let minical = null;
 let lastCalendarId = null;
+
+const page = () => (store.settings.page === 'todo' ? 'todo' : 'calendar');
 
 // ---------- Ranges ----------
 
@@ -65,8 +71,10 @@ function visibleDays() {
 }
 
 function visibleRange() {
-  if (store.settings.view === 'month') {
-    const { start, end } = monthGridRange(state.date, store.settings.weekStartsOn);
+  const s = store.settings;
+  if (page() === 'todo') return todoRange(state.date, s.todoRange, s.weekStartsOn);
+  if (s.view === 'month') {
+    const { start, end } = monthGridRange(state.date, s.weekStartsOn);
     return { start, end };
   }
   const days = visibleDays();
@@ -74,19 +82,21 @@ function visibleRange() {
 }
 
 function rangeTitle() {
-  const view = store.settings.view;
-  if (view === 'month') return format.monthYear(state.date);
-  if (view === 'day') return format.fullDate(state.date);
+  const s = store.settings;
+  if (page() === 'todo') return todoRangeTitle(state.date, s.todoRange, s.weekStartsOn);
+  if (s.view === 'month') return format.monthYear(state.date);
+  if (s.view === 'day') return format.fullDate(state.date);
   const days = visibleDays();
   const f = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   return f.formatRange ? f.formatRange(days[0], days[days.length - 1]) : `${f.format(days[0])} – ${f.format(days[days.length - 1])}`;
 }
 
 function navigate(direction) {
-  const view = store.settings.view;
+  const s = store.settings;
+  const unit = page() === 'todo' ? s.todoRange : s.view;
   if (direction === 0) state.date = startOfDay(new Date());
-  else if (view === 'month') state.date = addMonths(startOfMonth(state.date), direction);
-  else if (view === 'day') state.date = addDays(state.date, direction);
+  else if (unit === 'month') state.date = addMonths(startOfMonth(state.date), direction);
+  else if (unit === 'day') state.date = addDays(state.date, direction);
   else state.date = addDays(state.date, 7 * direction);
   minical.showMonthOf(state.date);
   render();
@@ -101,7 +111,16 @@ function goToDate(d, view) {
 
 function setView(view) {
   if (!VIEWS.includes(view)) return;
-  store.updateSettings({ view });
+  store.updateSettings({ view, page: 'calendar' });
+}
+
+function setTodoRange(range) {
+  if (!TODO_RANGES.includes(range)) return;
+  store.updateSettings({ todoRange: range });
+}
+
+function setPage(name) {
+  if (name !== page()) store.updateSettings({ page: name });
 }
 
 // ---------- Rendering ----------
@@ -113,11 +132,24 @@ function visibleCalendarIds() {
 function render() {
   closePopover();
   const s = store.settings;
+  const current = page();
   const calendars = new Map(store.calendars.map((c) => [c.id, c]));
   const visible = visibleCalendarIds();
   const range = visibleRange();
   const opts = { weekStartsOn: s.weekStartsOn };
-  const occurrences = occurrencesInRange(store.events, visible, range.start, range.end, opts);
+
+  document.body.classList.toggle('page-todo', current === 'todo');
+  document.body.classList.toggle('page-calendar', current === 'calendar');
+  document.body.classList.toggle('sidebar-collapsed', !s.sidebarOpen);
+  applyTheme();
+  applyBackground(s);
+
+  // Left rail
+  for (const btn of document.querySelectorAll('.rail-btn')) {
+    const active = btn.dataset.page === current;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'page' : 'false');
+  }
 
   // Command bar
   $('#range-title').textContent = rangeTitle();
@@ -126,8 +158,14 @@ function render() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', String(active));
   }
-  document.body.classList.toggle('sidebar-collapsed', !s.sidebarOpen);
-  applyTheme();
+  for (const btn of document.querySelectorAll('#todo-switcher button')) {
+    const active = btn.dataset.range === s.todoRange;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+  const hideDoneBtn = $('#hide-done-btn');
+  hideDoneBtn.setAttribute('aria-pressed', String(!!s.hideDoneTodos));
+  hideDoneBtn.lastChild.textContent = s.hideDoneTodos ? 'Show completed' : 'Hide completed';
 
   // Left pane
   const miniStart = startOfWeek(minical.month, s.weekStartsOn);
@@ -139,16 +177,41 @@ function render() {
       return keys;
     }),
   );
+  const highlightRange = current === 'calendar' && s.view === 'month' ? null : range;
   minical.render({
     selected: state.date,
-    rangeStart: range.start,
-    rangeEnd: s.view === 'month' ? addDays(range.start, 0) : range.end,
+    rangeStart: highlightRange ? highlightRange.start : range.start,
+    rangeEnd: highlightRange ? highlightRange.end : range.start,
     weekStartsOn: s.weekStartsOn,
     busyDays,
   });
   renderCalendarList($('#calendar-list'), { onExport: exportCalendar });
 
-  // Main view
+  const root = $('#view');
+  root.dataset.view = current === 'todo' ? 'todo' : s.view;
+
+  if (current === 'todo') {
+    viewHandle = null;
+    renderTodoPage(root, {
+      date: state.date,
+      range: s.todoRange,
+      events: store.events,
+      calendars,
+      visible,
+      settings: s,
+      hideDone: !!s.hideDoneTodos,
+      handlers: {
+        onToggle: (occ, todoId, done) => store.setTodoDone(occ.event.id, occ.key, todoId, done),
+        onAdd: (occ, text) => store.addTodo(occ.event.id, text),
+        onRemove: (occ, todoId) => store.removeTodo(occ.event.id, todoId),
+        onOpen: (occ) => openOccurrence(occ.id, occ.start),
+        onCreate: () => newEvent(),
+      },
+    });
+    return;
+  }
+
+  const occurrences = occurrencesInRange(store.events, visible, range.start, range.end, opts);
   const handlers = {
     onSelectRange,
     onOpen: showPeek,
@@ -156,8 +219,6 @@ function render() {
     onMove: moveOccurrence,
     onDayHeader: (d) => goToDate(d, 'day'),
   };
-  const root = $('#view');
-  root.dataset.view = s.view;
   if (s.view === 'month') {
     viewHandle = renderMonth(root, { date: state.date, occurrences, calendars, settings: s, handlers });
   } else {
@@ -173,6 +234,27 @@ function applyTheme() {
     applyTheme.last = theme;
     api?.setTheme(theme);
   }
+}
+
+/** Shows an occurrence on the calendar page and opens its card. */
+function openOccurrence(occurrenceId, date) {
+  state.date = startOfDay(date);
+  minical.showMonthOf(state.date);
+  if (page() !== 'calendar') store.updateSettings({ page: 'calendar' });
+  else render();
+  requestAnimationFrame(() => {
+    const range = visibleRange();
+    const occ = occurrencesInRange(store.events, null, range.start, range.end, {
+      weekStartsOn: store.settings.weekStartsOn,
+    }).find((o) => o.id === occurrenceId);
+    if (!occ) return;
+    if (!occ.allDay) viewHandle?.scrollToTime?.(occ.start);
+    const el = document.querySelector(`[data-occ="${CSS.escape(occ.id)}"]`);
+    if (el) {
+      el.classList.add('flash');
+      showPeek(occ, el.getBoundingClientRect());
+    }
+  });
 }
 
 // ---------- Event helpers ----------
@@ -200,6 +282,8 @@ function draftFromEvent(ev, occ) {
     reminder: ev.reminder ?? null,
     showAs: ev.showAs || 'busy',
     recurrence: occ ? null : ev.recurrence,
+    // One occurrence: its tasks with their done state. A series: the task template.
+    todos: occ ? todosFor(ev, occ.key) : (ev.todos || []).map((t) => ({ id: t.id, text: t.text, done: !ev.recurrence && !!t.done })),
   };
 }
 
@@ -208,18 +292,40 @@ function eventFieldsFromDraft(d) {
     title: d.title,
     calendarId: d.calendarId,
     ...toStoredTimes(d),
-    location: d.location,
-    description: d.description,
-    reminder: d.reminder,
-    showAs: d.showAs,
-    recurrence: d.recurrence,
+    location: d.location || '',
+    description: d.description || '',
+    reminder: d.reminder ?? null,
+    showAs: d.showAs || 'busy',
+    recurrence: d.recurrence || null,
+    todos: d.todos || [],
   };
 }
 
 function createFromDraft(d) {
   lastCalendarId = d.calendarId;
   const ev = store.addEvent(eventFieldsFromDraft(d));
-  toast(`Created "${ev.title || '(No title)'}"`, { action: { label: 'Undo', onClick: () => store.undo() }, duration: 3500 });
+  const tasks = (ev.todos || []).length;
+  toast(`Created "${ev.title || '(No title)'}"${tasks ? ` with ${tasks} to-do${tasks === 1 ? '' : 's'}` : ''}`, {
+    action: { label: 'Undo', onClick: () => store.undo() },
+    duration: 3500,
+  });
+}
+
+function newDraft({ start, end, allDay }) {
+  const s = store.settings;
+  return {
+    title: '',
+    calendarId: defaultCalendarId(),
+    allDay,
+    start,
+    end,
+    location: '',
+    description: '',
+    reminder: allDay ? null : s.defaultReminder,
+    showAs: allDay ? 'free' : 'busy',
+    recurrence: null,
+    todos: [],
+  };
 }
 
 function newEvent(start, end, allDay = false) {
@@ -230,74 +336,49 @@ function newEvent(start, end, allDay = false) {
     st = isSameDay(state.date, now) ? ceilToMinutes(now, 30) : new Date(state.date.getFullYear(), state.date.getMonth(), state.date.getDate(), 9);
   }
   const en = end || (allDay ? addDays(st, 1) : addMinutes(st, s.defaultDuration || 30));
-  openEditor({
-    heading: 'New event',
-    draft: {
-      title: '',
-      calendarId: defaultCalendarId(),
-      allDay,
-      start: st,
-      end: en,
-      location: '',
-      description: '',
-      reminder: allDay ? null : s.defaultReminder,
-      showAs: allDay ? 'free' : 'busy',
-      recurrence: null,
-    },
-    onSave: createFromDraft,
-  });
+  openEditor({ heading: 'New event', draft: newDraft({ start: st, end: en, allDay }), onSave: createFromDraft });
 }
 
 // ---------- View callbacks ----------
 
 function onSelectRange({ start, end, allDay, rect, clear }) {
+  const draft = newDraft({ start, end, allDay });
   openQuickCreate({
     rect,
     start,
     end,
     allDay,
-    calendarId: defaultCalendarId(),
+    calendarId: draft.calendarId,
+    reminder: draft.reminder,
     onClose: clear,
-    onSave: (f) =>
-      createFromDraft({
-        ...f,
-        location: '',
-        description: '',
-        reminder: allDay ? null : store.settings.defaultReminder,
-        showAs: allDay ? 'free' : 'busy',
-        recurrence: null,
-      }),
+    onSave: (f) => createFromDraft({ ...draft, ...f }),
     onMore: (f) => {
       clear();
       lastCalendarId = f.calendarId;
-      openEditor({
-        heading: 'New event',
-        draft: {
-          ...f,
-          location: '',
-          description: '',
-          reminder: allDay ? null : store.settings.defaultReminder,
-          showAs: allDay ? 'free' : 'busy',
-          recurrence: null,
-        },
-        onSave: createFromDraft,
-      });
+      openEditor({ heading: 'New event', draft: { ...draft, ...f }, onSave: createFromDraft });
     },
   });
 }
 
 function showPeek(occ, rect) {
+  const entry = { occ, dirty: false };
   const pop = openPeek({
     rect,
     occurrence: occ,
     onEdit: () => editOccurrence(occ),
     onDelete: () => deleteOccurrence(occ),
+    onTodosChanged: () => {
+      entry.dirty = true;
+    },
   });
-  peek = { occ, pop };
+  entry.pop = pop;
+  peek = entry;
   const origClose = pop.close;
   pop.close = () => {
     origClose();
-    if (peek?.pop === pop) peek = null;
+    if (peek === entry) peek = null;
+    // Ticking tasks in the card doesn't redraw the calendar while it's open.
+    if (entry.dirty) requestAnimationFrame(() => !hasPopover() && render());
   };
 }
 
@@ -348,6 +429,7 @@ async function editOccurrence(occ) {
     openEditor({
       heading: 'Edit series',
       draft: draftFromEvent(master),
+      todosShowDone: false,
       onSave: (d) => store.updateEvent(master.id, eventFieldsFromDraft(d)),
       onDelete: () => {
         store.deleteEvent(master.id);
@@ -467,46 +549,27 @@ function exportVisible() {
 }
 
 // ---------- Reminders ----------
+// In the desktop app, reminders are handled by the background process (so they
+// work with the window closed). This browser fallback only runs without it.
 
-const firedReminders = new Set();
 let lastReminderCheck = Date.now() - 60 * 1000;
 
-function checkReminders() {
+function checkRemindersInBrowser() {
   const now = Date.now();
-  const occs = occurrencesInRange(
-    store.events,
-    visibleCalendarIds(),
-    new Date(now - 60 * 60 * 1000),
-    new Date(now + 8 * 24 * 60 * 60 * 1000),
-    { weekStartsOn: store.settings.weekStartsOn },
-  );
-  for (const occ of occs) {
-    const minutes = occ.event.reminder;
-    if (minutes == null) continue;
-    const fireAt = occ.start.getTime() - minutes * 60 * 1000;
-    if (fireAt > lastReminderCheck && fireAt <= now && !firedReminders.has(occ.id)) {
-      firedReminders.add(occ.id);
-      notify(occ);
+  const due = dueReminders(store.events, { since: lastReminderCheck, now, weekStartsOn: store.settings.weekStartsOn });
+  lastReminderCheck = now;
+  for (const { occ } of due) {
+    const title = occ.event.title || '(No title)';
+    const body = `${startsIn(occ.start, now)} · ${occ.allDay ? 'All day' : `${format.time(occ.start)} – ${format.time(occ.end)}`}`;
+    toast(`🔔 ${title} · ${body}`, { duration: 15000 });
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(title, { body });
+      n.onclick = () => {
+        window.focus();
+        openOccurrence(occ.id, occ.start);
+      };
     }
   }
-  lastReminderCheck = now;
-}
-
-function notify(occ) {
-  const when = occ.allDay ? 'All day' : `${format.time(occ.start)} – ${format.time(occ.end)}`;
-  const body = [when, occ.event.location].filter(Boolean).join(' · ');
-  const title = occ.event.title || '(No title)';
-  toast(`🔔 ${title} · ${when}`, { duration: 15000 });
-  if (!('Notification' in window)) return;
-  const show = () => {
-    const n = new Notification(title, { body });
-    n.onclick = () => {
-      window.focus();
-      goToDate(occ.start);
-    };
-  };
-  if (Notification.permission === 'granted') show();
-  else if (Notification.permission !== 'denied') Notification.requestPermission().then((p) => p === 'granted' && show());
 }
 
 // ---------- Clock ----------
@@ -521,7 +584,7 @@ function tick() {
     const line = document.querySelector('.now-line');
     if (line) line.style.top = `${minutesIntoDay(new Date()) * (HOUR_HEIGHT / 60)}px`;
   }
-  checkReminders();
+  if (!api) checkRemindersInBrowser();
 }
 
 // ---------- Keyboard ----------
@@ -552,6 +615,12 @@ function onKeyDown(e) {
     $('#search').focus();
     return;
   }
+  // Like Outlook: Ctrl+2 calendar, Ctrl+4 tasks.
+  if (ctrl && !e.altKey && (e.key === '2' || e.key === '4')) {
+    e.preventDefault();
+    setPage(e.key === '2' ? 'calendar' : 'todo');
+    return;
+  }
   if (ctrl && e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
     e.preventDefault();
     setView(VIEWS[Number(e.key) - 1]);
@@ -573,6 +642,10 @@ function onKeyDown(e) {
     navigate(-1);
   } else if (e.key === 'ArrowRight' || key === 'j') {
     navigate(1);
+  } else if (page() === 'todo') {
+    if (key === 'd') setTodoRange('day');
+    else if (key === 'w') setTodoRange('week');
+    else if (key === 'm') setTodoRange('month');
   } else if (key === 'd' || e.key === '1') {
     setView('day');
   } else if (key === 'o' || e.key === '2') {
@@ -601,6 +674,9 @@ function wireChrome() {
   icon('#import-btn', 'import').addEventListener('click', importIcs);
   icon('#export-btn', 'export').addEventListener('click', exportVisible);
   icon('#settings-btn', 'settings').addEventListener('click', () => openSettings({ appInfo }));
+  icon('#rail-calendar', 'calendar').addEventListener('click', () => setPage('calendar'));
+  icon('#rail-todo', 'todo').addEventListener('click', () => setPage('todo'));
+  icon('#hide-done-btn', 'check').addEventListener('click', () => store.updateSettings({ hideDoneTodos: !store.settings.hideDoneTodos }));
   $('#search-icon').innerHTML = icons.search;
   icon('#add-calendar', 'add').addEventListener('click', async () => {
     const name = await promptDialog({ title: 'New calendar', label: 'Calendar name', placeholder: 'e.g. Work, Family, Gym', okLabel: 'Create' });
@@ -609,20 +685,10 @@ function wireChrome() {
   for (const btn of document.querySelectorAll('#view-switcher button')) {
     btn.addEventListener('click', () => setView(btn.dataset.view));
   }
-  attachSearch($('#search'), $('#search-results'), {
-    onPick: (occ) => {
-      const targetView = store.settings.view;
-      goToDate(occ.start, targetView);
-      requestAnimationFrame(() => {
-        if (!occ.allDay) viewHandle?.scrollToTime?.(occ.start);
-        const el = document.querySelector(`[data-occ="${CSS.escape(occ.id)}"]`);
-        if (el) {
-          el.classList.add('flash');
-          showPeek(occ, el.getBoundingClientRect());
-        }
-      });
-    },
-  });
+  for (const btn of document.querySelectorAll('#todo-switcher button')) {
+    btn.addEventListener('click', () => setTodoRange(btn.dataset.range));
+  }
+  attachSearch($('#search'), $('#search-results'), { onPick: (occ) => openOccurrence(occ.id, occ.start) });
 
   minical = new MiniCalendar($('#minical'), { onSelect: (d) => goToDate(d) });
 
@@ -631,7 +697,7 @@ function wireChrome() {
   // Month view needs a re-layout when the window size changes.
   let resizeTimer;
   new ResizeObserver(() => {
-    if (store.settings.view !== 'month') return;
+    if (store.settings.view !== 'month' || page() !== 'calendar') return;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if (!hasPopover()) render();
@@ -639,6 +705,15 @@ function wireChrome() {
   }).observe($('#view'));
 
   window.addEventListener('beforeunload', () => store.flush());
+
+  if (api) {
+    // Messages from the background process (reminders, tray menu, notification clicks).
+    api.onReminder((info) => {
+      if (document.visibilityState === 'visible') toast(`🔔 ${info.title} · ${info.body}`, { duration: 15000 });
+    });
+    api.onOpenOccurrence((info) => openOccurrence(info.occurrenceId, new Date(info.start)));
+    api.onNewEvent(() => newEvent());
+  }
 }
 
 async function main() {
@@ -650,7 +725,7 @@ async function main() {
   store.subscribe(render);
   render();
   setInterval(tick, 20 * 1000);
-  checkReminders();
+  if (!api) checkRemindersInBrowser();
 }
 
 main().catch((err) => {

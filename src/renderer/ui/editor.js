@@ -6,19 +6,8 @@ import { store } from '../store.js';
 import { h } from './dom.js';
 import { openModal } from './dialog.js';
 import { icons } from './icons.js';
-
-export const REMINDER_OPTIONS = [
-  { value: '', label: "Don't remind me" },
-  { value: '0', label: 'At time of event' },
-  { value: '5', label: '5 minutes before' },
-  { value: '15', label: '15 minutes before' },
-  { value: '30', label: '30 minutes before' },
-  { value: '60', label: '1 hour before' },
-  { value: '120', label: '2 hours before' },
-  { value: '720', label: '12 hours before' },
-  { value: '1440', label: '1 day before' },
-  { value: '10080', label: '1 week before' },
-];
+import { reminderPicker } from './reminder-picker.js';
+import { todoEditor } from './todolist.js';
 
 export const SHOW_AS_OPTIONS = [
   { value: 'free', label: 'Free' },
@@ -35,11 +24,12 @@ const option = (value, label, selected) => h('option', { value, selected: String
  * @param {object} o
  *   heading: string
  *   draft: { title, calendarId, allDay, start: Date, end: Date, location, description,
- *            reminder, showAs, recurrence }
+ *            reminder, showAs, recurrence, todos }
  *   allowRecurrence: boolean
+ *   todosShowDone: show checkboxes on tasks (false when editing a whole series)
  *   onSave(draft), onDelete?()
  */
-export function openEditor({ heading, draft, allowRecurrence = true, onSave, onDelete }) {
+export function openEditor({ heading, draft, allowRecurrence = true, todosShowDone = true, onSave, onDelete }) {
   const d = { ...draft, recurrence: draft.recurrence ? { ...draft.recurrence } : null };
   const weekStartsOn = store.settings.weekStartsOn;
 
@@ -77,11 +67,8 @@ export function openEditor({ heading, draft, allowRecurrence = true, onSave, onD
     value: d.location || '',
     'aria-label': 'Location',
   });
-  const reminder = h(
-    'select',
-    { class: 'input', 'aria-label': 'Reminder' },
-    REMINDER_OPTIONS.map((r) => option(r.value, r.label, d.reminder ?? '')),
-  );
+  const remind = reminderPicker(d.reminder ?? null);
+  const todos = todoEditor(d.todos || [], { showDone: todosShowDone });
   const showAs = h(
     'select',
     { class: 'input', 'aria-label': 'Show as' },
@@ -351,8 +338,9 @@ export function openEditor({ heading, draft, allowRecurrence = true, onSave, onD
     ),
     allowRecurrence ? row(icons.repeat, repeatSelect, repeatPanel) : null,
     row(icons.location, location),
-    row(icons.bell, h('div', { class: 'inline-fields' }, reminder, h('span', { class: 'inline-label' }, 'Show as'), showAs)),
+    row(icons.bell, h('div', { class: 'inline-fields' }, remind.el, h('span', { class: 'inline-label' }, 'Show as'), showAs)),
     row(icons.notes, description),
+    row(icons.checklist, h('div', { class: 'form-label' }, 'To-do'), todos.el),
   );
 
   let modal;
@@ -368,7 +356,8 @@ export function openEditor({ heading, draft, allowRecurrence = true, onSave, onD
       end: d.end,
       location: location.value.trim(),
       description: description.value.trim(),
-      reminder: reminder.value === '' ? null : Number(reminder.value),
+      reminder: remind.value,
+      todos: todos.todos,
       showAs: showAs.value,
       recurrence: allowRecurrence ? cleanRecurrence(d.recurrence, d.start) : null,
     };
@@ -394,7 +383,7 @@ export function openEditor({ heading, draft, allowRecurrence = true, onSave, onD
     if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
       e.preventDefault();
       save();
-    } else if (e.key === 'Enter' && e.target === title) {
+    } else if (e.key === 'Enter' && e.target === title && !e.isComposing) {
       e.preventDefault();
       save();
     }

@@ -39,7 +39,7 @@ export function attachSearch(input, resultsEl, { onPick }) {
     const visible = new Set(store.calendars.filter((c) => c.visible !== false).map((c) => c.id));
     results = store.events
       .filter((e) => visible.has(e.calendarId))
-      .filter((e) => [e.title, e.location, e.description].some((f) => f && f.toLowerCase().includes(q)))
+      .filter((e) => [e.title, e.location, e.description, ...(e.todos || []).map((t) => t.text)].some((f) => f && f.toLowerCase().includes(q)))
       .map((e) => relevantOccurrence(e, today, ws))
       .filter(Boolean)
       // Upcoming first (soonest first), then past (most recent first).

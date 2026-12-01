@@ -2,6 +2,7 @@
 // main process (or localStorage when running in a plain browser for development).
 
 import { localeWeekStart } from './lib/dates.js';
+import { replaceTodos, setTodoDone, todosFor } from './lib/todos.js';
 
 export const PALETTE = [
   { name: 'Blue', value: '#0f6cbd' },
@@ -35,6 +36,14 @@ function defaultSettings() {
     defaultDuration: 30,
     theme: 'system',
     sidebarOpen: true,
+    page: 'calendar', // 'calendar' | 'todo'
+    todoRange: 'week', // 'day' | 'week' | 'month'
+    hideDoneTodos: false,
+    runInBackground: true,
+    startWithWindows: true,
+    background: null, // { file } chosen in settings
+    panelOpacity: 80, // % opacity of panels over the background image
+    backgroundBlur: 12, // px
   };
 }
 
@@ -57,6 +66,7 @@ function normalize(data) {
     ev.exdates ||= [];
     ev.recurrence ??= null;
     ev.showAs ||= 'busy';
+    ev.todos ||= [];
   }
   return d;
 }
@@ -180,7 +190,8 @@ class Store {
 
   addEvent(fields) {
     const now = new Date().toISOString();
-    const ev = { id: uid(), exdates: [], recurrence: null, showAs: 'busy', reminder: null, ...fields, created: now, updated: now };
+    const ev = { id: uid(), exdates: [], recurrence: null, showAs: 'busy', reminder: null, todos: [], ...fields, created: now, updated: now };
+    replaceTodos(ev, ev.todos);
     this.mutate((d) => d.events.push(ev));
     return ev;
   }
@@ -188,7 +199,10 @@ class Store {
   updateEvent(id, patch) {
     this.mutate((d) => {
       const ev = d.events.find((e) => e.id === id);
-      if (ev) Object.assign(ev, patch, { updated: new Date().toISOString() });
+      if (!ev) return;
+      const { todos, ...rest } = patch;
+      Object.assign(ev, rest, { updated: new Date().toISOString() });
+      if (todos) replaceTodos(ev, todos);
     });
   }
 
@@ -216,6 +230,8 @@ class Store {
         reminder: master.reminder,
         showAs: master.showAs,
         exdates: [],
+        // The detached occurrence keeps its own copy of the tasks and their state.
+        todos: todosFor(master, occurrenceKey).map((t) => ({ ...t, id: uid() })),
         ...fields,
         recurrence: null,
         seriesId,
@@ -225,6 +241,42 @@ class Store {
       d.events.push(created);
     });
     return created;
+  }
+
+  // ---------- To-dos ----------
+
+  /**
+   * Ticks a task on/off for one occurrence. With `quiet`, the change is saved
+   * (and undoable) but the UI isn't re-rendered, so an open popup stays open.
+   */
+  setTodoDone(eventId, occurrenceKey, todoId, done, { quiet = false } = {}) {
+    const apply = (d) => {
+      const ev = d.events.find((e) => e.id === eventId);
+      if (ev) setTodoDone(ev, occurrenceKey, todoId, done);
+    };
+    if (!quiet) return this.mutate(apply);
+    this.undoStack.push(JSON.stringify({ calendars: this.data.calendars, events: this.data.events }));
+    apply(this.data);
+    this.save();
+  }
+
+  addTodo(eventId, text) {
+    this.mutate((d) => {
+      const ev = d.events.find((e) => e.id === eventId);
+      if (ev) (ev.todos ||= []).push({ id: uid(), text, done: false });
+    });
+  }
+
+  removeTodo(eventId, todoId) {
+    this.mutate((d) => {
+      const ev = d.events.find((e) => e.id === eventId);
+      if (!ev) return;
+      ev.todos = (ev.todos || []).filter((t) => t.id !== todoId);
+      for (const [k, ids] of Object.entries(ev.todoDone || {})) {
+        ev.todoDone[k] = ids.filter((id) => id !== todoId);
+        if (!ev.todoDone[k].length) delete ev.todoDone[k];
+      }
+    });
   }
 
   /** Skips one occurrence of a series. */
@@ -258,7 +310,7 @@ class Store {
     this.mutate((d) => {
       d.calendars.push(cal);
       for (const e of events) {
-        d.events.push({ reminder: null, showAs: 'busy', exdates: [], ...e, id: uid(), calendarId: cal.id, created: now, updated: now });
+        d.events.push({ reminder: null, showAs: 'busy', exdates: [], todos: [], ...e, id: uid(), calendarId: cal.id, created: now, updated: now });
       }
     });
     return cal;

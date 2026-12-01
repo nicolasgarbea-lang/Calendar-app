@@ -10,6 +10,7 @@ import {
   minutesIntoDay,
 } from '../lib/dates.js';
 import { layoutColumns, layoutLanes } from '../lib/layout.js';
+import { todoProgress } from '../lib/todos.js';
 import { attachDayInteractions } from './daydrag.js';
 import { clear, h } from './dom.js';
 import { icons } from './icons.js';
@@ -178,6 +179,15 @@ export function renderTimeGrid(root, p) {
       const heightPx = Math.max((s.realBottom - s.top) * pxPerMinute, MIN_VISUAL_MINUTES * pxPerMinute) - 2;
       const compact = heightPx < 40;
       const timeText = `${format.time(occ.start)} – ${format.time(occ.end)}`;
+      const tasks = todoProgress(occ.event, occ.key);
+      const taskBadge = tasks.total
+        ? h(
+            'span',
+            { class: `ev-tasks${tasks.done === tasks.total ? ' all-done' : ''}`, title: `${tasks.done} of ${tasks.total} to-dos done` },
+            h('span', { html: icons.checklist }),
+            `${tasks.done}/${tasks.total}`,
+          )
+        : null;
       const el = h(
         'div',
         {
@@ -201,7 +211,7 @@ export function renderTimeGrid(root, p) {
           occ.event.title || '(No title)',
           compact && occ.event.location ? h('span', { class: 'ev-loc-inline' }, `, ${occ.event.location}`) : null,
         ),
-        compact ? null : h('div', { class: 'ev-time' }, timeText),
+        compact ? null : h('div', { class: 'ev-time' }, timeText, taskBadge),
         !compact && occ.event.location ? h('div', { class: 'ev-loc' }, occ.event.location) : null,
         s.contAfter ? null : h('div', { class: 'ev-resize', title: 'Drag to change the end time' }),
       );
