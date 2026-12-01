@@ -61,11 +61,36 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version $version"
             exit 1
           fi
-      - name: Build and publish release
+      # The release is created first as a hidden draft (so the installer and
+      # portable builds don't both try to create it), filled with all files, and
+      # only then published, so installed apps never see a half-uploaded release.
+      - name: Prepare the release as a draft
+        if: ${{ env.PUBLISH == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists; its files will be replaced."
+          else
+            gh release create "$tag" --draft --title "$tag" --target "$GITHUB_SHA" --generate-notes
+          fi
+      - name: Build and upload
         if: ${{ env.PUBLISH == 'true' }}
         run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EP_GH_IGNORE_TIME: 'true'
+      - name: Publish the release
+        if: ${{ env.PUBLISH == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx latest.yml || { echo "latest.yml is missing from $tag"; exit 1; }
+          gh release edit "$tag" --draft=false --latest
 
       - uses: actions/upload-artifact@v4
         with:
