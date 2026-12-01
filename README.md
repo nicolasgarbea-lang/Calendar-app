@@ -154,17 +154,12 @@ npm run icons
 
 GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs the tests and builds the Windows installer on every push; the installer is attached to each run as an artifact.
 
-To publish a new version, which installed apps then pick up automatically, bump `version` in `package.json`, commit, then tag that version and push the tag. For example, for version 0.5.0:
+To publish a new version, which installed apps then pick up automatically:
 
-```bash
-git tag v0.5.0
-```
+1. Bump `version` in `package.json` and push to `main`.
+2. On GitHub, open **Actions → Build → Run workflow**, tick **Publish a GitHub Release…**, and click **Run workflow**.
 
-```bash
-git push origin v0.5.0
-```
-
-The workflow checks that the tag matches `package.json`. It then builds the installer and publishes a GitHub Release containing it and `latest.yml`, which is the file the app's updater reads.
+The workflow builds the installer and publishes a GitHub Release named after the version (e.g. `v0.4.0`). The release contains the installer and `latest.yml`, which is the file the app's updater reads. Pushing a `v0.4.0` tag instead does the same, after checking that the tag matches `package.json`.
 
 ### Project structure
 
