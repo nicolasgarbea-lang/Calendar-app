@@ -1,11 +1,13 @@
 // Focus page: a Pomodoro timer that can be attached to a calendar event.
 // The timer keeps running while you use other pages (or with the window closed),
-// records focused time for the Productivity page, and notifies you when a
-// focus period or break ends.
+// records focused time for the Productivity page, and pops up an alert with a
+// sound when a focus period or break ends.
 
+import { focusAlert } from '../lib/alerts.js';
 import { addDays, format, startOfDay } from '../lib/dates.js';
 import { advance, idleTimer, pause, phaseLength, remainingMs, skip, start, stop } from '../lib/pomodoro.js';
 import { occurrencesInRange } from '../lib/recurrence.js';
+import { playSound } from '../lib/sounds.js';
 import { formatDuration } from '../lib/stats.js';
 import { todosFor } from '../lib/todos.js';
 import { store } from '../store.js';
@@ -41,6 +43,17 @@ export function initFocus({ onChange }) {
   }
   setInterval(tick, 1000);
   tick();
+
+  // Buttons pressed on the pop-up alert. Checked against the current state, in
+  // case the timer was already started from the window in the meantime.
+  api?.onFocusAction?.((action) => {
+    const t = timer();
+    if (action === 'start' && t.status !== 'running') toggle();
+    else if (action === 'skip' && t.phase !== 'work') {
+      skipPhase();
+      if (timer().status !== 'running') toggle();
+    }
+  });
 }
 
 function tick() {
@@ -48,7 +61,9 @@ function tick() {
   if (t.status === 'running' && t.endsAt <= Date.now()) {
     const r = advance(t, Date.now(), cfg());
     commit(r.timer, r.logs);
-    for (const a of r.alerts) announce(a);
+    // If several periods ended at once (e.g. the computer was asleep), only the latest matters.
+    const last = r.alerts.at(-1);
+    if (last) announce(last);
   }
   updateLive();
 }
@@ -59,21 +74,29 @@ function commit(next, logs = []) {
   onStructureChange();
 }
 
+/** The user is handling the timer themselves, so its pop-up alert is no longer needed. */
+function clearAlert() {
+  api?.dismissAlert?.('focus');
+}
+
 export function isActive() {
   return timer().status !== 'idle';
 }
 
 export function toggle() {
   const t = timer();
+  clearAlert();
   commit(t.status === 'running' ? pause(t, Date.now()) : start(t, Date.now(), cfg()));
 }
 
 export function skipPhase() {
+  clearAlert();
   const r = skip(timer(), Date.now(), cfg());
   commit(r.timer, r.logs);
 }
 
 export function stopSession() {
+  clearAlert();
   const r = stop(timer(), Date.now());
   commit(r.timer, r.logs);
   if (r.logs.length) toast(`Recorded ${formatDuration(r.logs[0].minutes)} of focus`);
@@ -91,6 +114,7 @@ function targetFor(occ) {
 
 /** Starts a focus period for an event occurrence (ends any current session first). */
 export function startForOccurrence(occ) {
+  clearAlert();
   const now = Date.now();
   const stopped = stop(timer(), now);
   store.addFocusSessions(stopped.logs);
@@ -104,51 +128,25 @@ function setTarget(target) {
 function setPhase(phase) {
   const t = timer();
   if (t.status === 'running' || t.status === 'paused') return;
+  clearAlert();
   commit({ ...idleTimer(t.target), cycle: t.cycle, phase, status: 'waiting', remainingMs: phaseLength(phase, cfg()) });
 }
 
 // ---------- Alerts ----------
 
-function announce({ ended, next, autoStarted }) {
+/** Pops up an alert (with a sound) when a focus period or break ends. */
+function announce(change) {
   const c = cfg();
-  let title;
-  let body;
-  if (ended === 'work') {
-    const mins = next === 'long' ? c.long : c.short;
-    title = 'Focus session complete';
-    body = autoStarted ? `Time for a ${mins}-minute ${next === 'long' ? 'long ' : ''}break.` : `Start your ${mins}-minute break when you're ready.`;
-  } else {
-    title = "Break's over";
-    body = autoStarted ? 'Your next focus session has started.' : 'Ready for the next focus session? Press Start.';
+  const sound = c.sound !== false;
+  const alert = focusAlert(change, c, timer().target);
+  if (api?.showAlert) {
+    api.showAlert({ ...alert, sound });
+    return;
   }
-  toast(`⏱ ${title}. ${body}`, { duration: 8000 });
-  if (c.sound !== false) chime(ended === 'work');
-  if (api?.notify) api.notify(title, body);
-  else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
-}
-
-/** A short, soft two-note chime (no audio files needed). */
-function chime(up) {
-  try {
-    const ctx = new AudioContext();
-    const notes = up ? [660, 880] : [880, 660];
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const t0 = ctx.currentTime + i * 0.18;
-      gain.gain.setValueAtTime(0, t0);
-      gain.gain.linearRampToValueAtTime(0.18, t0 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.5);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + 0.55);
-    });
-    setTimeout(() => ctx.close(), 1500);
-  } catch {
-    /* audio not available */
-  }
+  // Running in a plain browser (development): toast, sound and a browser notification.
+  toast(`⏱ ${alert.title}. ${alert.body}`, { duration: 8000 });
+  if (sound) playSound(alert.tone === 'break' ? 'break' : 'focus', store.settings.alertVolume);
+  if ('Notification' in window && Notification.permission === 'granted') new Notification(alert.title, { body: alert.body });
 }
 
 // ---------- Live display (every second) ----------

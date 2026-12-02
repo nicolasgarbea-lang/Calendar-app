@@ -25,6 +25,8 @@ export const icons = {
   location: svg('<path d="M10 17.5s5.5-5 5.5-9.3a5.5 5.5 0 0 0-11 0c0 4.3 5.5 9.3 5.5 9.3z"/><circle cx="10" cy="8.2" r="2"/>'),
   repeat: svg('<path d="M4 9V8a3 3 0 0 1 3-3h9l-2.5-2.5M16 11v1a3 3 0 0 1-3 3H4l2.5 2.5"/>'),
   bell: svg('<path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5H4z"/><path d="M8.3 17a1.8 1.8 0 0 0 3.4 0"/>'),
+  coffee: svg('<path d="M3.5 8h10v3.5a4.5 4.5 0 0 1-4.5 4.5H8a4.5 4.5 0 0 1-4.5-4.5z"/><path d="M13.5 9h1a2.25 2.25 0 0 1 0 4.5h-1.2"/><path d="M7 2.5c-.6.8.6 1.7 0 2.7M10 2.5c-.6.8.6 1.7 0 2.7"/>'),
+  play: svg('<path d="M6.5 4.5v11l9-5.5z"/>'),
   calendar: svg('<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2.5v3M13 2.5v3"/>'),
   notes: svg('<path d="M4 5h12M4 9h12M4 13h8"/>'),
   more: svg('<circle cx="5" cy="10" r=".9" fill="currentColor"/><circle cx="10" cy="10" r=".9" fill="currentColor"/><circle cx="15" cy="10" r=".9" fill="currentColor"/>'),

@@ -28,15 +28,21 @@ export function dueReminders(events, { since, now, weekStartsOn = 1 }) {
   return out.sort((a, b) => a.fireAt - b.fireAt);
 }
 
-/** "In 15 minutes", "In 2 hours", "Starting now"... relative to `now`. */
+/** "In 15 minutes", "In 2 hours", "Starting now", "Started 5 minutes ago"... relative to `now`. */
 export function startsIn(start, now) {
   const mins = Math.round((start.getTime() - now) / MIN);
-  if (mins <= 0) return 'Starting now';
-  if (mins < 60) return `In ${mins} minute${mins === 1 ? '' : 's'}`;
-  const hours = Math.round(mins / 60);
-  if (mins < 24 * 60) return `In ${hours} hour${hours === 1 ? '' : 's'}`;
-  const days = Math.round(mins / (24 * 60));
-  return `In ${days} day${days === 1 ? '' : 's'}`;
+  if (mins === 0) return 'Starting now';
+  const span = Math.abs(mins);
+  let amount;
+  if (span < 60) amount = `${span} minute${span === 1 ? '' : 's'}`;
+  else if (span < 24 * 60) {
+    const hours = Math.round(span / 60);
+    amount = `${hours} hour${hours === 1 ? '' : 's'}`;
+  } else {
+    const days = Math.round(span / (24 * 60));
+    amount = `${days} day${days === 1 ? '' : 's'}`;
+  }
+  return mins > 0 ? `In ${amount}` : `Started ${amount} ago`;
 }
 
 /** "15 minutes before", "1 hour before", "2 days before", "At time of event". */

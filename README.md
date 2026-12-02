@@ -10,9 +10,9 @@ A fast, local-first desktop calendar for Windows, inspired by Outlook. It runs a
 - **Fast event creation:** drag across the hours you want, type a title, press **Enter**, add a description, press **Tab**, then type to-dos and press **Enter** after each one. **Ctrl+Enter** saves.
 - **To-do lists on every event**, ticked off right from the event card. The calendar shows progress such as "1/3" on each event.
 - **To Do page** (left rail, or **Ctrl+4**): every to-do for the day, week or month, grouped by day and event, with overall progress. You can tick tasks, add or delete them, and hide completed ones.
-- **Real Windows notifications for reminders**, even when the window is closed. The app keeps running in the system tray and can start with Windows. Pick any reminder time, including custom ones like "3 hours" or "2 days" before.
+- **Reminder pop-ups with sound**, even when the window is closed. Reminders appear in the bottom-right corner of the screen, on top of other windows, with **Open**, **Snooze** and **Dismiss** buttons. They show up even when Windows notifications are off or Do Not Disturb is on. The app keeps running in the system tray and can start with Windows. Pick any reminder time, including custom ones like "3 hours" or "2 days" before.
 - **Labels with @:** write `@work`, `@lecture`… in an event title to tag it. The tag shows as a coloured chip, and an autocomplete list appears as you type `@`. Manage labels (create, rename, recolour, delete) in **Settings → Labels**.
-- **Focus timer (Pomodoro):** open an event that's happening now and press **Start focus session**. The Focus page (**Ctrl+5**) runs focus periods and short/long breaks with lengths you choose. It shows the event's to-dos so you can tick them off, notifies you when each period ends, and keeps running in the tray.
+- **Focus timer (Pomodoro):** open an event that's happening now and press **Start focus session**. The Focus page (**Ctrl+5**) runs focus periods and short/long breaks with lengths you choose. It shows the event's to-dos so you can tick them off, pops up with a sound when each focus period or break ends (with **Start break**, **Skip break** or **Start focus** buttons), and keeps running in the tray.
 - **Productivity page** (**Ctrl+6**): focused time, pomodoros, to-dos done and time in events for any week, month or year, with charts per day, comparison with the previous period, and a breakdown by label.
 - **Background image:** pick any picture in Settings and adjust panel transparency and blur
 - **Drag and drop:** move events between days and times, and drag an event's bottom edge to change its end time
@@ -77,10 +77,11 @@ Each import becomes a new calendar, with its own color, that you can show or hid
 ## Reminders and notifications
 
 - Set a reminder on any event: choose a preset, or **Custom…** for any number of minutes, hours, days or weeks before.
-- Reminders arrive as normal Windows notifications. Click one to jump to the event.
+- Reminders pop up in the bottom-right corner of the screen, above other windows, and play a sound. They stay until you **Dismiss** them, **Snooze** them (5 minutes to 1 hour), or **Open** the event. Several reminders stack in the same pop-up, with **Dismiss all**. The pop-up doesn't take the keyboard away from what you're typing.
+- The pop-up doesn't depend on Windows notifications, so Do Not Disturb, Focus and notification settings don't hide it, and it also works in the portable version.
+- The focus timer uses the same pop-up when a focus period or break ends, with a calm sound for breaks and a brighter one for focus. You can start the break, skip it, or start the next focus period right from the pop-up. Pop-ups for periods that started automatically close after 30 seconds.
 - When you close the window, Calendar App keeps running in the **system tray** (the icons near the clock), so reminders still arrive. Right-click the tray icon to open the app or quit it.
-- In **Settings → Notifications** you can turn this off, make the app start with Windows (installed app only), and send a test notification.
-- If you don't see notifications, check that Windows **Do not disturb** / **Focus** is off, and that notifications for Calendar App are allowed in **Windows Settings → System → Notifications**.
+- In **Settings → Notifications** you can choose the reminder sound (Chime, Bell, Digital beep or None) and the volume, also send reminders to the Windows notification center, keep the app running in the background, make it start with Windows (installed app only), and show a test reminder. The focus timer's sound can be turned off on the Focus page.
 
 ## Labels, focus sessions and productivity
 
@@ -167,13 +168,16 @@ The workflow builds the installer and publishes a GitHub Release named after the
 src/
   main/                 Electron main process (window, storage, file dialogs)
     main.js             Window, system tray, storage, file dialogs
-    reminders.js        Background reminder service (native notifications)
+    reminders.js        Background reminder service (when reminders are due, snooze)
+    alerts.js           The on-screen alert pop-up window (reminders, focus timer)
+    alert-preload.cjs   The pop-up's small API
     updater.js          Automatic updates from GitHub Releases
     preload.cjs         The small, safe API the UI can call
     ics-import.js       .ics parsing (uses ical.js)
   renderer/             The UI: plain HTML/CSS/JS modules, no build step
     index.html, styles.css, app.js, store.js
-    lib/                Date maths, recurrence, reminders, to-dos, labels, pomodoro, stats, .ics export
+    alert.html, alert.css, alert.js   The alert pop-up
+    lib/                Date maths, recurrence, reminders, alerts, sounds, to-dos, labels, pomodoro, stats, .ics export
     ui/                 Views and components (time grid, month, To Do, Focus, Productivity, charts, ...)
 test/                   Node test runner tests + a sample Outlook .ics file
 build/icon.png, .ico    App icons (generated: npm run icons)
@@ -192,7 +196,6 @@ npx http-server src/renderer
 - [ ] Live two-way sync with Outlook / Microsoft 365 (Microsoft Graph)
 - [ ] Google Calendar and CalDAV (iCloud, Fastmail, Nextcloud) sync
 - [ ] Agenda / list view
-- [ ] Snooze buttons on reminder notifications
 - [ ] Stand-alone to-dos that aren't attached to an event
 - [ ] Code signing
 

@@ -1,5 +1,5 @@
-// Electron main process: window, system tray, background reminders, data
-// storage, and file dialogs (.ics import/export, background image).
+// Electron main process: window, system tray, background reminders and the
+// alert pop-up, data storage, and file dialogs (.ics import/export, background image).
 
 import {
   app,
@@ -18,9 +18,14 @@ import { readFile, rename, writeFile, copyFile, mkdir, readdir, rm } from 'node:
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAlertCenter, showNativeNotification } from './alerts.js';
 import { parseIcs } from './ics-import.js';
 import { startReminderService } from './reminders.js';
 import { startUpdater } from './updater.js';
+import { reminderAlert, sanitizeFocusAlert, SNOOZE_CHOICES } from '../renderer/lib/alerts.js';
+import { format } from '../renderer/lib/dates.js';
+import { startsIn } from '../renderer/lib/reminders.js';
+import { clampVolume, DEFAULT_REMINDER_SOUND, REMINDER_SOUNDS } from '../renderer/lib/sounds.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
@@ -64,6 +69,7 @@ if (IS_WINDOWS) app.setAppUserModelId(app.isPackaged ? 'com.calendarapp.desktop'
 let mainWindow = null;
 let tray = null;
 let reminders = null;
+let alerts = null;
 let updater = null;
 let isQuitting = false;
 let backgroundHintShown = false;
@@ -179,10 +185,7 @@ function createWindow({ show = true } = {}) {
     mainWindow.hide();
     if (!backgroundHintShown) {
       backgroundHintShown = true;
-      reminders?.notify(
-        'Calendar App is still running',
-        'Reminders will keep popping up. Right-click the tray icon to quit.',
-      );
+      showInfo('Calendar App is still running', 'Reminders will keep popping up. Right-click the tray icon to quit.');
     }
   });
 
@@ -201,9 +204,10 @@ function showWindow() {
   mainWindow.focus();
 }
 
-/** Sends a message to the UI once it's ready. */
-function sendToUi(channel, payload) {
-  showWindow();
+/** Sends a message to the UI once it's ready (bringing the window up unless `show` is false). */
+function sendToUi(channel, payload, { show = true } = {}) {
+  if (show) showWindow();
+  else if (!mainWindow) createWindow({ show: false });
   const wc = mainWindow.webContents;
   if (wc.isLoading()) wc.once('did-finish-load', () => wc.send(channel, payload));
   else wc.send(channel, payload);
@@ -236,6 +240,47 @@ function createTray() {
   );
   tray.on('click', showWindow);
   tray.on('double-click', showWindow);
+}
+
+// ---------- Alerts (reminders, focus timer, info) ----------
+
+const MIN = 60 * 1000;
+const soundFor = (id, volume = settings().alertVolume) =>
+  id && id !== 'none' ? { sound: id, volume: clampVolume(volume) } : null;
+const reminderSound = () => settings().reminderSound ?? DEFAULT_REMINDER_SOUND;
+
+function showReminder(info) {
+  alerts.show({ ...reminderAlert(info), payload: info }, { sound: soundFor(reminderSound()) });
+  if (settings().windowsNotifications) {
+    const start = new Date(info.start);
+    const when = info.allDay ? 'All day' : `${format.time(start)} – ${format.time(new Date(info.end))}`;
+    showNativeNotification({
+      title: info.title,
+      body: [startsIn(start, Date.now()), when, info.location].filter(Boolean).join(' · '),
+      icon: iconPath('png'),
+      onClick: () => sendToUi('ui:open-occurrence', info),
+    });
+  }
+}
+
+/** A short message in the pop-up that goes away by itself. */
+function showInfo(title, body) {
+  alerts?.show({ id: `info:${title}`, kind: 'info', title, body, autoCloseMs: 12 * 1000 });
+}
+
+function onAlertAction(item, action, arg) {
+  if (item.kind === 'reminder') {
+    if (action === 'open') item.payload ? sendToUi('ui:open-occurrence', item.payload) : showWindow();
+    else if (action === 'snooze' && item.payload) {
+      reminders.snooze(item.payload, SNOOZE_CHOICES.includes(arg) ? arg : SNOOZE_CHOICES[0]);
+    }
+  } else if (item.kind === 'focus') {
+    if (action === 'open') sendToUi('ui:show-page', 'focus');
+    // Start or skip without bringing the window up.
+    else if (action === 'start' || action === 'skip') sendToUi('ui:focus-action', action, { show: false });
+  } else if (action === 'open') {
+    showWindow();
+  }
 }
 
 // ---------- IPC ----------
@@ -311,8 +356,6 @@ async function clearBackgrounds() {
 }
 ipcMain.handle('background:clear', () => clearBackgrounds());
 
-ipcMain.handle('notify:show', (_e, { title, body }) => reminders?.notify(String(title || ''), String(body || '')) ?? false);
-
 ipcMain.handle('update:status', () => (updater ? { ...updater.state } : { status: 'idle' }));
 ipcMain.handle('update:check', () => updater?.check(true));
 ipcMain.handle('update:install', () => {
@@ -320,9 +363,36 @@ ipcMain.handle('update:install', () => {
   updater?.install();
 });
 
-ipcMain.handle('notify:test', () => {
-  if (!reminders) return false;
-  return reminders.test();
+// "Show a test reminder" in Settings, using the sound and volume picked there (even if not saved yet).
+ipcMain.handle('notify:test', (_e, prefs = {}) => {
+  if (!alerts) return false;
+  const now = Date.now();
+  const sound = REMINDER_SOUNDS.some((s) => s.id === prefs?.sound) ? prefs.sound : reminderSound();
+  alerts.show(
+    {
+      id: 'test',
+      kind: 'reminder',
+      title: 'Test reminder',
+      start: now + 15 * MIN,
+      end: now + 45 * MIN,
+      location: '',
+      color: null,
+    },
+    { sound: soundFor(sound, prefs?.volume ?? settings().alertVolume) },
+  );
+  return true;
+});
+
+// Focus timer announcements, sent by the main window when a period ends.
+ipcMain.handle('alert:show', (e, alert) => {
+  if (!alerts || e.sender !== mainWindow?.webContents) return false;
+  const item = sanitizeFocusAlert(alert);
+  if (!item) return false;
+  alerts.show(item, { sound: alert.sound ? soundFor(item.tone === 'break' ? 'break' : 'focus') : null });
+  return true;
+});
+ipcMain.handle('alert:dismiss', (e, id) => {
+  if (alerts && e.sender === mainWindow?.webContents && id === 'focus') alerts.dismiss('focus');
 });
 
 ipcMain.handle('theme:set', (_e, theme) => {
@@ -368,18 +438,16 @@ app.whenReady().then(async () => {
   createTray();
   createWindow({ show: !START_HIDDEN });
 
-  reminders = startReminderService({
-    getData: () => cache,
-    iconPath: iconPath('png'),
-    onClick: (info) => {
-      if (info) sendToUi('ui:open-occurrence', info);
-      else showWindow();
-    },
-    onFired: (info) => mainWindow?.webContents.send('ui:reminder', info),
+  alerts = createAlertCenter({
+    url: 'app://calendar/alert.html',
+    preload: path.join(__dirname, 'alert-preload.cjs'),
+    backgroundColor: () => (nativeTheme.shouldUseDarkColors ? '#292929' : '#ffffff'),
+    onAction: onAlertAction,
   });
+  reminders = startReminderService({ getData: () => cache, onDue: showReminder });
   updater = startUpdater({
     onState: (state) => mainWindow?.webContents.send('ui:update', state),
-    notify: (title, body) => reminders.notify(title, body),
+    notify: showInfo,
   });
 
   // Catch up right away after the computer wakes from sleep.

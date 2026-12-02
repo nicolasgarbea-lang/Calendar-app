@@ -9,6 +9,7 @@ import { labelColorStyle } from './labels-ui.js';
 import { uid } from '../store.js';
 import { icons } from './icons.js';
 import { reminderPicker } from './reminder-picker.js';
+import { clampVolume, DEFAULT_REMINDER_SOUND, playSound, REMINDER_SOUNDS } from '../lib/sounds.js';
 
 const api = window.calendarApi;
 const option = (value, label, selected) => h('option', { value, selected: String(value) === String(selected) }, label);
@@ -83,6 +84,22 @@ export function openSettings({ appInfo }) {
   };
 
   // ----- Notifications -----
+  const soundSelect = h('select', { class: 'input' }, REMINDER_SOUNDS.map((x) => option(x.id, x.name, s.reminderSound ?? DEFAULT_REMINDER_SOUND)));
+  const volume = h('input', { type: 'range', min: 0, max: 100, step: 5, value: clampVolume(s.alertVolume), 'aria-label': 'Alert volume' });
+  const volumeValue = h('span', { class: 'range-value' });
+  const showVolume = () => (volumeValue.textContent = `${volume.value}%`);
+  showVolume();
+  const previewSound = () => playSound(soundSelect.value === 'none' ? null : soundSelect.value, Number(volume.value));
+  volume.addEventListener('input', showVolume);
+  volume.addEventListener('change', previewSound);
+  soundSelect.addEventListener('change', previewSound);
+  const previewBtn = h('button', { type: 'button', class: 'icon-btn', title: 'Play sound', 'aria-label': 'Play sound', html: icons.play, onclick: previewSound });
+  const windowsNotifications = check(
+    'Also show reminders in the Windows notification center',
+    !!s.windowsNotifications,
+    'Reminders always pop up in the bottom-right corner of the screen. Turn this on to also keep them in the Windows notification list.',
+    !api,
+  );
   const background = check(
     'Keep running in the background when I close the window',
     s.runInBackground !== false,
@@ -105,9 +122,10 @@ export function openSettings({ appInfo }) {
       class: 'btn',
       onclick: async () => {
         if (api) {
-          const ok = await api.testNotification();
-          toast(ok ? 'Test notification sent. Check the bottom-right of your screen.' : 'Notifications are not supported on this system.');
+          const ok = await api.testNotification({ sound: soundSelect.value, volume: Number(volume.value) });
+          if (!ok) toast('Could not show the test reminder.');
         } else if ('Notification' in window) {
+          previewSound();
           const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
           if (perm === 'granted') new Notification('Notifications are working', { body: 'This is how event reminders will look.' });
           else toast('Notifications are blocked in this browser.');
@@ -115,7 +133,7 @@ export function openSettings({ appInfo }) {
       },
     },
     h('span', { html: icons.bell }),
-    'Send a test notification',
+    'Show a test reminder',
   );
 
   // ----- Updates -----
@@ -334,6 +352,16 @@ export function openSettings({ appInfo }) {
     { class: 'settings' },
     h('h3', null, 'Notifications'),
     field('Default reminder for new events', reminder.el),
+    h('div', { class: 'settings-field' }, h('span', { class: 'field-label' }, 'Reminder sound'), h('div', { class: 'settings-row sound-row' }, soundSelect, previewBtn)),
+    h(
+      'label',
+      { class: 'range-field' },
+      h('span', { class: 'field-label' }, 'Volume'),
+      volume,
+      volumeValue,
+    ),
+    h('div', { class: 'field-hint settings-intro' }, 'The volume is used for reminders and for the focus timer.'),
+    windowsNotifications.el,
     background.el,
     autoStart.el,
     h('div', { class: 'settings-row' }, testBtn),
@@ -390,6 +418,9 @@ export function openSettings({ appInfo }) {
       workEnd: we,
       defaultReminder: reminder.value,
       defaultDuration: Number(duration.value),
+      reminderSound: soundSelect.value,
+      alertVolume: Number(volume.value),
+      windowsNotifications: windowsNotifications.input.checked,
       runInBackground: background.input.checked,
       startWithWindows: autoStart.input.disabled ? s.startWithWindows : autoStart.input.checked,
       background: currentBackground,

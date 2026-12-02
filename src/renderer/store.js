@@ -5,6 +5,7 @@ import { localeWeekStart } from './lib/dates.js';
 import { replaceTodos, setTodoDone, todosFor } from './lib/todos.js';
 import { LABEL_COLORS, removeLabelFromText, renameLabelInText } from './lib/labels.js';
 import { DEFAULT_POMODORO, idleTimer } from './lib/pomodoro.js';
+import { DEFAULT_REMINDER_SOUND, DEFAULT_VOLUME } from './lib/sounds.js';
 
 export const PALETTE = [
   { name: 'Blue', value: '#0f6cbd' },
@@ -43,6 +44,9 @@ function defaultSettings() {
     hideDoneTodos: false,
     runInBackground: true,
     startWithWindows: true,
+    reminderSound: DEFAULT_REMINDER_SOUND, // see REMINDER_SOUNDS in lib/sounds.js
+    alertVolume: DEFAULT_VOLUME, // 0–100, for reminders and the focus timer
+    windowsNotifications: false, // also send reminders to the Windows notification center
     background: null, // { file } chosen in settings
     panelOpacity: 80, // % opacity of panels over the background image
     backgroundBlur: 12, // px

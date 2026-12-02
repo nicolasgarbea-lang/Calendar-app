@@ -16,6 +16,7 @@ import {
 import { eventsToIcs } from './lib/ics-export.js';
 import { eventEnd, eventStart, occurrencesInRange } from './lib/recurrence.js';
 import { dueReminders, startsIn } from './lib/reminders.js';
+import { DEFAULT_REMINDER_SOUND, playSound } from './lib/sounds.js';
 import { todosFor } from './lib/todos.js';
 import { store } from './store.js';
 import { $, h, isTyping } from './ui/dom.js';
@@ -615,6 +616,7 @@ function checkRemindersInBrowser() {
     const title = displayTitle(occ.event);
     const body = `${startsIn(occ.start, now)} · ${occ.allDay ? 'All day' : `${format.time(occ.start)} – ${format.time(occ.end)}`}`;
     toast(`🔔 ${title} · ${body}`, { duration: 15000 });
+    playSound(store.settings.reminderSound ?? DEFAULT_REMINDER_SOUND, store.settings.alertVolume);
     if ('Notification' in window && Notification.permission === 'granted') {
       const n = new Notification(title, { body });
       n.onclick = () => {
@@ -801,11 +803,9 @@ function wireChrome() {
   window.addEventListener('beforeunload', () => store.flush());
 
   if (api) {
-    // Messages from the background process (reminders, tray menu, notification clicks).
-    api.onReminder((info) => {
-      if (document.visibilityState === 'visible') toast(`🔔 ${info.title} · ${info.body}`, { duration: 15000 });
-    });
+    // Messages from the background process (tray menu, buttons on the alert pop-up).
     api.onOpenOccurrence((info) => openOccurrence(info.occurrenceId, new Date(info.start)));
+    api.onShowPage((name) => PAGES.includes(name) && setPage(name));
     api.onNewEvent(() => newEvent());
     api.onUpdate(showUpdateState);
     api.updateStatus().then(showUpdateState);
