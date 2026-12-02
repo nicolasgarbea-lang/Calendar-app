@@ -2,7 +2,7 @@
 
 import { format } from '../lib/dates.js';
 import { store } from '../store.js';
-import { h } from './dom.js';
+import { clear, h } from './dom.js';
 import { confirmDialog, openModal, toast } from './dialog.js';
 import { LABEL_COLORS, countLabel, isValidLabelName, nextLabelColor, normalizeLabelName } from '../lib/labels.js';
 import { labelColorStyle } from './labels-ui.js';
@@ -140,24 +140,42 @@ export function openSettings({ appInfo }) {
   const updateText = h('span', { class: 'field-hint' });
   const checkBtn = h('button', { type: 'button', class: 'btn' }, 'Check for updates');
   const restartBtn = h('button', { type: 'button', class: 'btn primary', hidden: true, onclick: async () => { await store.flush(); api.installUpdate(); } }, 'Restart and update');
+  // Shown when an update didn't install: the installer can always be run by hand.
+  const updateHelp = h('div', { class: 'field-hint update-help', hidden: true });
   const showUpdate = (u) => {
     if (!u) return;
+    const failed = u.status === 'ready' && u.failedVersion === u.version;
+    let ready = `Version ${u.version} is ready to install.`;
+    if (failed) ready = `Version ${u.version} didn't install last time.${u.needsAdmin ? ' Windows will ask for permission.' : ' This time the installer window will open, so you can see what happens.'}`;
+    else if (u.needsAdmin) ready += ' Windows will ask for permission, because the app is installed for all users.';
     const text = {
       unsupported: 'Automatic updates work in the installed app (not with npm start).',
       idle: 'Updates are checked automatically.',
       checking: 'Checking for updates…',
       'up-to-date': "You're up to date.",
       downloading: `Downloading version ${u.version || ''}… ${u.percent || 0}%`,
-      ready: `Version ${u.version} is ready to install.`,
+      ready: u.installing ? 'Installing… the app will close and start again.' : ready,
       error: `Couldn't check for updates${u.error ? `: ${u.error}` : ''}.`,
     }[u.status] || '';
     updateText.textContent = text;
     checkBtn.hidden = u.status === 'unsupported' || u.status === 'ready';
     checkBtn.disabled = u.status === 'checking' || u.status === 'downloading';
     restartBtn.hidden = u.status !== 'ready';
+    restartBtn.disabled = !!u.installing;
+    const showHelp = (failed || (u.status === 'ready' && u.error)) && !u.installing;
+    updateHelp.hidden = !showHelp;
+    if (showHelp) {
+      clear(updateHelp).append(
+        u.error ? `The installer couldn't start: ${u.error}. ` : '',
+        'You can also ',
+        h('a', { href: u.releasesUrl, target: '_blank', rel: 'noopener' }, 'download the installer'),
+        ' and run it yourself. Your data is kept.',
+        u.logPath ? h('div', null, 'Update log: ', h('code', { class: 'path' }, u.logPath)) : null,
+      );
+    }
   };
   checkBtn.addEventListener('click', async () => showUpdate(await api.checkForUpdates()));
-  const updateRow = api ? h('div', { class: 'settings-row update-row' }, checkBtn, restartBtn, updateText) : null;
+  const updateRow = api ? h('div', null, h('div', { class: 'settings-row update-row' }, checkBtn, restartBtn, updateText), updateHelp) : null;
   let stopUpdateListener = null;
   if (api) {
     api.updateStatus().then(showUpdate);

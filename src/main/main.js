@@ -448,6 +448,7 @@ app.whenReady().then(async () => {
   updater = startUpdater({
     onState: (state) => mainWindow?.webContents.send('ui:update', state),
     notify: showInfo,
+    onUpdated: (version) => showInfo(`Updated to version ${version}`, 'Calendar App was updated successfully.'),
   });
 
   // Catch up right away after the computer wakes from sleep.

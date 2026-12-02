@@ -728,19 +728,23 @@ function onKeyDown(e) {
 // ---------- Updates ----------
 
 let lastUpdateStatus = null;
+let lastUpdateError = null;
 
 function showUpdateState(u) {
   if (!u) return;
   const btn = $('#update-btn');
   btn.hidden = u.status !== 'ready';
   if (u.status === 'ready') {
-    btn.textContent = 'Restart to update';
-    btn.title = `Version ${u.version} has been downloaded. Restart the app to install it.`;
+    btn.textContent = u.installing ? 'Installing…' : 'Restart to update';
+    btn.disabled = !!u.installing;
+    btn.title = `Version ${u.version} has been downloaded. Restart the app to install it.${u.needsAdmin ? ' Windows will ask for permission.' : ''}`;
+    if (u.error && !u.installing && u.error !== lastUpdateError) toast(`Version ${u.version} couldn't be installed: ${u.error}. See Settings → About.`, { duration: 15000 });
     if (lastUpdateStatus !== 'ready') {
       toast(`Version ${u.version} is ready to install`, { action: { label: 'Restart now', onClick: installUpdate }, duration: 15000 });
     }
   }
   lastUpdateStatus = u.status;
+  lastUpdateError = u.error;
 }
 
 async function installUpdate() {

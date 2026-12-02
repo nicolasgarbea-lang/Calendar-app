@@ -64,6 +64,8 @@ Copy-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Calendar App.lnk" 
 
 The installed app updates itself. It checks for a new version shortly after starting and every few hours, and downloads it in the background. A **Restart to update** button then appears in the title bar. If you don't click it, the update installs the next time you quit the app. You can also check manually in **Settings → About**. Your data is kept across updates.
 
+If you installed the app for **Anyone who uses this computer**, Windows asks for permission when an update installs. If an update ever doesn't install, **Settings → About** says so. It links to the installer, which you can run yourself; your data is kept. The updater keeps a log in `%APPDATA%\Calendar App\logs\updater.log`.
+
 ## Importing your Outlook calendar
 
 **Outlook desktop (classic):** open the calendar, then go to **File → Save Calendar**. Choose a date range ("Whole calendar" with "Full details"), save the `.ics` file, then click **Import** in Calendar App.
@@ -172,6 +174,7 @@ src/
     alerts.js           The on-screen alert pop-up window (reminders, focus timer)
     alert-preload.cjs   The pop-up's small API
     updater.js          Automatic updates from GitHub Releases
+    update-helpers.js   Version checks, the update log, install-folder check
     preload.cjs         The small, safe API the UI can call
     ics-import.js       .ics parsing (uses ical.js)
   renderer/             The UI: plain HTML/CSS/JS modules, no build step

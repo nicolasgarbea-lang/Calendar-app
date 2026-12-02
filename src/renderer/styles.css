@@ -2925,6 +2925,12 @@ body.has-bg .todo-summary {
   flex-wrap: wrap;
   margin: 6px 0 4px;
 }
+.update-help {
+  margin-bottom: 10px;
+}
+.update-help > div {
+  margin-top: 4px;
+}
 .about-version {
   font-weight: 600;
 }
